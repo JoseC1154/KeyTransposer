@@ -597,7 +597,7 @@
     demoNotes = []; guideNotes = []; touchNotes = []; touchUntil = 0;
     glowBeat = -1; glowUntil = 0; glowSlot = -1;
     paintPlayingSlot(-1);
-    for (const id of ["Tempo", "Target", "Meter"]) $(id).disabled = false;
+    for (const id of ["Tempo", "Target", "Meter", "Measures"]) $(id).disabled = false;
     $("Demo").disabled = $("Start").disabled = !sequence.length;
     $("Stop").hidden = true;
     $("Click").disabled = false;
@@ -624,12 +624,26 @@
     const events = take.events.filter(e => sequence.some(c => c.slot === e.slot));
     return events.length ? {...take, events} : null;
   }
+  function measureBounds(take = selectedTake()) {
+    return { min: Math.max(1, take ? take.events.at(-1).bar + 1 : sequence.length),
+      natural: Math.max(1, take?.bars ?? sequence.length) };
+  }
+  function passMeasures(take, normalize = false) {
+    const input = $("Measures"), {min, natural} = measureBounds(take);
+    if (normalize) input.min = min;
+    const raw = input.valueAsNumber;
+    if (!Number.isFinite(raw)) return natural;
+    const count = clamp(Math.round(raw), min, MAX_TAKE_BARS);
+    if (normalize) input.value = count;
+    return count;
+  }
   function refreshTakeToggle() {
     if (timingBank !== api.bank()) { timingBank = api.bank(); timingOn = false; }
     const take = api.recordedTake();
     recordedTiming.hidden = !take || !take.events.some(e => sequence.some(c => c.slot === e.slot));
     if (recordedTiming.hidden) timingOn = false;
     recordedTiming.setAttribute("aria-pressed", String(timingOn));
+    passMeasures(selectedTake(), true);
   }
   function useRecordedTiming(take) {
     timingBank = api.bank();
@@ -775,7 +789,7 @@
     $("Click").textContent = "Stop click";
     recordChords.disabled = recordedTiming.disabled = true;
     $("Reverse").disabled = true;
-    for (const id of ["Tempo", "Target", "Meter"]) $(id).disabled = true;
+    for (const id of ["Tempo", "Target", "Meter", "Measures"]) $(id).disabled = true;
     try {
       await unlockAudio();
       if (token !== runId || !open()) return;
@@ -876,7 +890,7 @@
     for (const button of document.querySelectorAll("#bankSelector button, #memoryGrid button")) {
       if (!button.disabled) { button.disabled = true; lockedControls.add(button); }
     }
-    for (const id of ["Demo", "Start", "Click", "Tempo", "Target", "Meter", "Loop", "Reverse", "AutoTranspose", "TransposeStep", "RecordedTiming"]) $(id).disabled = true;
+    for (const id of ["Demo", "Start", "Click", "Tempo", "Target", "Meter", "Measures", "Loop", "Reverse", "AutoTranspose", "TransposeStep", "RecordedTiming"]) $(id).disabled = true;
     recordChords.setAttribute("aria-pressed", "true");
     recordChords.textContent = "Stop recording";
     paintKeys();
@@ -931,7 +945,7 @@
     }
     glowUntil = Math.max(performance.now(), target.time) + 340;
     feedback(label, "on");
-    if (active.loop && !active.plan.recorded && active.plan.targets.every(t => t.result)) advancePass(active);
+    if (active.loop && !active.plan.waitForEnd && active.plan.targets.every(t => t.result)) advancePass(active);
     renderResults(active.plan);
     const next = updatePracticeGuide(active.plan);
     const index = Math.floor((performance.now() - active.plan.start) / active.plan.step);
@@ -1096,7 +1110,7 @@
       frame = requestAnimationFrame(tick);
       return;
     }
-    if (active.loop && active.plan.recorded && now >= active.plan.end
+    if (active.loop && active.plan.waitForEnd && now >= active.plan.end
       && active.plan.targets.every(t => t.result)) advancePass(active);
     const { plan, demo } = active;
     const index = Math.floor((now - plan.start) / plan.step);
@@ -1104,11 +1118,18 @@
     const previewBar = clamp(bar, 0, plan.bars - 1);
     const hitsPerBar = plan.rhythm?.hits.length ?? 1;
     const demoStart = previewBar * hitsPerBar;
-    const demoTargets = plan.recorded ? plan.targets.filter(t => t.recordedBar === previewBar)
+    const demoTargets = plan.waitForEnd ? plan.targets.filter(t => (t.recordedBar ?? t.barIndex) === previewBar)
       : plan.targets.slice(demoStart, demoStart + hitsPerBar);
     const state = demo ? (demoTargets.findLast(t => t.time <= now) || demoTargets[0])
       : plan.targets[updatePracticeGuide(plan)] || null;
-    if (demo) displaySlot(plan.recorded ? state?.barIndex ?? -1 : previewBar);
+    if (demo) {
+      if (state) displaySlot(state.barIndex);
+      else if (displayed !== -2) {
+        displayed = -2;
+        $("Chord").textContent = "Rest";
+        $("Next").textContent = "";
+      }
+    }
     if (!demo && state && now >= state.deadline) {
       if (plan.rhythm?.hits.length > 1 && attempt && attempt.last < state.deadline) {
         const restarted = flushAttempt();
@@ -1148,8 +1169,9 @@
   }
   function buildPass(start, bpm, beat, meter, loop, autoStep, offset) {
     const take = selectedTake();
-    const plan = makePlan(start, bpm, beat, take?.bars ?? sequence.length, meter);
-    plan.recorded = !!take;
+    const bars = passMeasures(take);
+    const plan = makePlan(start, bpm, beat, bars, meter);
+    plan.waitForEnd = !!take || bars > sequence.length;
     plan.offset = offset;
     const range = autoStep ? api.displayRange() : null;
     plan.chords = range ? sequence.map(chord => {
@@ -1173,10 +1195,13 @@
           : plan.count - t.beat + hitsFor(beat, plan.count, t.recordedBar + 1, plan.rhythm)[0];
         t.deadline = Math.min(t.time + gap * plan.step, plan.targets[i + 1]?.time ?? plan.end);
       });
-    } else plan.targets.forEach(t => Object.assign(t, plan.chords[t.barIndex]));
+    } else {
+      plan.targets = plan.targets.filter(t => t.barIndex < plan.chords.length);
+      plan.targets.forEach(t => Object.assign(t, plan.chords[t.barIndex]));
+    }
     if (loop) {
       const firstBeatOffset = (plan.targets[0].beat - 1) * plan.step;
-      if (plan.recorded) return plan; // End the take at its recorded bar boundary before looping.
+      if (plan.waitForEnd) return plan; // Keep the metronome running through trailing rests.
       plan.targets.at(-1).deadline = plan.end + firstBeatOffset;
     }
     return plan;
@@ -1196,6 +1221,7 @@
   function advancePass(session) {
     Object.assign(session, session.following);
     session.go = true;
+    if (session.plan.waitForEnd) renderResults(session.plan);
     displayed = -1;
     const offset = session.plan.offset;
     const amount = Math.abs(offset);
@@ -1216,6 +1242,7 @@
     const cueLead = playRetryCue(kind);
     const { audioStart, start } = clocks(cueLead || undefined);
     const bpm = practiceTempo(), beat = hitMode(), meter = $("Meter").value;
+    passMeasures(selectedTake(), true);
     const autoStep = !demo && autoTransposeOn() ? clamp(Number($("TransposeStep").value) || 1, -6, 6) : 0;
     const offset = kind && autoStep ? active?.plan.offset ?? 0 : 0;
     const loop = !demo && (autoStep !== 0 || $("Loop").getAttribute("aria-pressed") === "true");
@@ -1250,7 +1277,7 @@
     try {
       await unlockAudio();
       if (token !== runId || !open()) return;
-      for (const id of ["Tempo", "Target", "Meter"]) $(id).disabled = true;
+      for (const id of ["Tempo", "Target", "Meter", "Measures"]) $(id).disabled = true;
       startRound(demo);
     } catch {
       if (token === runId) stop("Audio unavailable. Tap Start to try again.");
@@ -1444,6 +1471,11 @@
     if (event.repeat) return;
     if (running) stopTransport();
     else launch(false);
+  });
+  $("Measures").addEventListener("change", () => {
+    const requested = $("Measures").valueAsNumber;
+    const count = passMeasures(selectedTake(), true);
+    if (Number.isFinite(requested) && requested < count) feedback("At least " + count + " measures to keep every chord");
   });
   $("Meter").addEventListener("change", () => { useRecordedTiming(null); resetTempoTaps(); refreshMeter(); renderResults(); });
   $("Target").addEventListener("change", () => { useRecordedTiming(null); refreshIdle(); renderResults(); });

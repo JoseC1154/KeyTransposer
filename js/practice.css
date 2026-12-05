@@ -169,3 +169,6 @@ body.kt-practicing #piano .key.kt-player .noteLabel { color: #16211d; }
 
 #ktRecordChords[aria-pressed="true"] { border-color: #f97481; color: #ffadb5; }
 #memoryGrid .memBtn[data-kt-playing="captured"] { --kt-slot-glow: #f97481; }
+
+.kt-measure-control { display:inline-flex; gap:5px; align-items:center; color:var(--kt-muted); font-size:.78rem; }
+.kt-measure-control input { width:4.5rem; min-width:0; text-align:center; }

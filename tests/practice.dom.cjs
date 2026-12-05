@@ -1488,3 +1488,47 @@ test('Clear All refuses to erase a bank that changed while the confirmation was 
   assert.match($('clearChordBankError').textContent,/bank changed/);
   assert.equal(stored(x).bankChords[0].filter(Boolean).length,4);
 });
+
+const spacedTake = {0:{meter:'4/4',hit:'1',bars:7,events:[
+  {slot:1,bar:0,beat:1,notes:'60,64,67'},
+  {slot:4,bar:2,beat:1,notes:'55,59,62'},
+  {slot:11,bar:6,beat:1,notes:'53,57,60'}
+]}};
+test('Eight measures keeps recorded chords on 1, 3 and 7 and loops after measure 8', async t => {
+  const x=await setup(t,slots,{recordedTakes:spacedTake});
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.click('RecordedTiming');
+  x.set('Measures','8'); x.click('Loop'); x.click('Start'); await calm();
+  assert.equal(x.id('Measures').disabled,true);
+  strike(x,[60,64,67],3140);
+  x.at(5350); assert.match(x.id('Chord').textContent,/Slot 4/);
+  strike(x,[55,59,62],7140);
+  x.at(11150); assert.match(x.id('Chord').textContent,/Slot 11/);
+  strike(x,[53,57,60],15140);
+  x.at(18150);
+  assert.equal([...x.id('Results').children].filter(e=>e.classList.contains('on')).length,3);
+  x.at(19141);
+  assert.match(x.id('Chord').textContent,/Slot 1/);
+  assert.equal([...x.id('Results').children].filter(e=>e.classList.contains('on')).length,0);
+  x.click('Stop'); assert.equal(x.id('Measures').disabled,false);
+  assert.deepEqual(stored(x).recordedTakes,spacedTake);
+});
+test('A shorter measure choice is limited by the last recorded chord', async t => {
+  const x=await setup(t,slots,{recordedTakes:spacedTake});
+  x.click('Open'); x.click('RecordedTiming'); x.set('Tempo','120'); x.set('Measures','4');
+  assert.equal(x.id('Measures').value,'7');
+  assert.match(x.id('Feedback').textContent,/keep every chord/);
+  x.click('Demo'); await calm();
+  x.at(5150); assert.equal(x.id('Chord').textContent,'Rest');
+  x.at(15145);
+  assert.match(x.id('Chord').textContent,/Slot 11/);
+  assert.equal(x.piano.querySelectorAll('.kt-example').length,3);
+});
+test('Measures adds rests after regular memory slots without repeating or rewriting them', async t => {
+  const x=await setup(t);
+  x.click('Open'); x.set('Tempo','120'); x.set('Measures','5'); x.click('Demo'); await calm();
+  x.at(7150); assert.match(x.id('Chord').textContent,/Slot 11/);
+  x.at(9150); assert.equal(x.id('Chord').textContent,'Rest');
+  x.at(11150); assert.equal(x.id('Chord').textContent,'Rest');
+  x.at(13145); assert.equal(x.id('Stop').hidden,true);
+  assert.equal(stored(x).bankChords[0].filter(Boolean).length,3);
+});
