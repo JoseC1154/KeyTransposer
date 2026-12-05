@@ -1715,3 +1715,20 @@ test('Recording in an unused bank reveals captured slots without exposing placeh
   x.d.getElementById('clearChordBankForm').dispatchEvent(new x.w.Event('submit',{cancelable:true}));
   assert.deepEqual(tiles(),['+']);
 });
+
+test('Chord Memory and Practice have useful hover hints without visible help text', async t => {
+  const x=await setup(t,[],{revealedSlots:null});
+  const $=id=>x.d.getElementById(id);
+  assert.equal($('addMemorySlot').textContent.trim(),'+');
+  assert.equal($('addMemorySlot').title,'Add slot 1');
+  $('addMemorySlot').click();
+  assert.equal($('addMemorySlot').title,'Add slot 2');
+  const slot=$('memoryGrid').querySelector('[data-slot="0"]');
+  assert.match(slot.title,/Empty.*save here/);
+  $('slotEdit').click();
+  assert.match(slot.title,/Open slot actions/);
+  assert.match($('slotEdit').title,/Finish editing/);
+  for (const button of x.id('Practice').querySelectorAll('button, select')) assert.ok(button.title,button.id);
+  assert.match(x.id('Target').title,/record chords/);
+  assert.match($('clearChordBank').title,/confirming/);
+});

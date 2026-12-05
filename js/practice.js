@@ -603,6 +603,7 @@
     recordChords.disabled = false;
     recordChords.setAttribute("aria-pressed", "false");
     recordChords.textContent = "Record chords";
+    recordChords.title = "Record MIDI chords on the selected beats";
     recordedTiming.disabled = false;
     active = null;
     api.previewMemorySlots?.();
@@ -933,6 +934,7 @@
     for (const id of ["Demo", "Start", "Click", "Tempo", "Target", "Meter", "Measures", "Loop", "Reverse", "AutoTranspose", "TransposeStep", "RecordedTiming"]) $(id).disabled = true;
     recordChords.setAttribute("aria-pressed", "true");
     recordChords.textContent = "Stop recording";
+    recordChords.title = "Stop and save the captured chords";
     paintKeys();
     try {
       await unlockAudio();

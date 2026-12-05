@@ -78,6 +78,7 @@
     enabled = !enabled;
     edit.setAttribute("aria-pressed", String(enabled));
     edit.textContent = enabled ? "Done" : "Edit";
+    edit.title = enabled ? "Finish editing memory slots" : "Turn on editing, then choose a memory slot";
     const grid = $("memoryGrid");
     grid.classList.toggle("is-editing", enabled);
     for (const button of grid.querySelectorAll("button[data-slot]")) {
@@ -85,6 +86,7 @@
       else button.removeAttribute("aria-haspopup");
     }
     if (!enabled) clipboard = null;
+    api.refreshMemoryHints?.();
     $("slotActionStatus").textContent = enabled ? "Choose a slot." : "";
   });
   $("slotEditorClose").addEventListener("click", () => close());

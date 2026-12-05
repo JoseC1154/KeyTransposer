@@ -891,7 +891,10 @@ function syncMemoryStripSize(requested = 0) {
     if (elMemoryGrid.classList.contains("is-editing")) button.setAttribute("aria-haspopup", "dialog");
     elMemoryGrid.insertBefore(button, add);
   }
-  if (add) add.hidden = visible >= MAX_MEMORY_SLOTS;
+  if (add) {
+    add.hidden = visible >= MAX_MEMORY_SLOTS;
+    add.title = "Add slot " + (visible + 1);
+  }
   elMemoryGrid.setAttribute("aria-label", "Chord memory");
 }
 
@@ -906,6 +909,10 @@ function renderMemoryButtons() {
     btn.classList.toggle("filled", !!slot);
     btn.classList.toggle("active", i === activeSlot && activeBankPc === currentScalePc && activeSlot !== -1);
     btn.textContent = String(i + 1); // always numbered
+    const editing = elMemoryGrid.classList.contains("is-editing");
+    const detail = slot ? (slot.name || "Saved chord") : "Empty";
+    const action = editing ? "Open slot actions" : slot ? "Load this chord" : "Select notes, then save here";
+    btn.title = "Slot " + (i + 1) + ": " + detail + ". " + action + ".";
   });
   window.KTPractice?.bankChanged();
   window.KTSlotEditor?.refreshClearBank?.();
@@ -989,6 +996,7 @@ function syncMemoryModalGrid() {
     btn.classList.toggle("filled", !!slot);
     btn.classList.toggle("active", i === activeSlot && activeSlot !== -1);
     btn.textContent = String(i + 1);
+    btn.title = "Slot " + (i + 1) + ": " + (slot?.name || (slot ? "Saved chord" : "Empty")) + ". Save selected notes here.";
   });
 
   rebuildScaleSelect();
@@ -1470,6 +1478,7 @@ window.KTChordMemory = {
     return true;
   },
   slotCount: bank => bankChords[bank]?.length ?? 0,
+  refreshMemoryHints: renderMemoryButtons,
   commit(changes, {collapseBank} = {}) {
     const next = bankChords.map(bank => bank.slice());
     const nextRevealed = revealedSlots.slice();

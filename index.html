@@ -20,7 +20,7 @@
   <!-- ===== TOP BAR ===== -->
   <header class="topbar" id="topbar">
   <div class="leftGroup">
-    <button class="ghost" id="btnMenu" type="button" aria-haspopup="dialog" aria-controls="menuModal" aria-label="Menu">☰</button>
+    <button class="ghost" id="btnMenu" type="button" aria-haspopup="dialog" aria-controls="menuModal" aria-label="Menu" title="Open settings, backups and help">☰</button>
     <div class="brand">
       <span class="dot"></span>
       <div class="titles">
@@ -40,10 +40,10 @@
     </div>
   </div>
   <div class="kt-actions">
-  <button class="ghost" id="ktOpen" type="button" aria-expanded="false" aria-controls="ktPractice">Practice</button>
-  <button class="ghost" id="ktMidi" type="button">MIDI</button>
-  <button class="ghost" id="ktCapture" type="button" disabled>Use held notes</button>
-  <button class="ghost" id="btnClear" type="button">Clear</button>
+  <button class="ghost" id="ktOpen" type="button" aria-expanded="false" aria-controls="ktPractice" title="Show or hide chord practice">Practice</button>
+  <button class="ghost" id="ktMidi" type="button" title="Connect a MIDI keyboard or change its input">MIDI</button>
+  <button class="ghost" id="ktCapture" type="button" disabled title="Select the notes held on your MIDI keyboard">Use held notes</button>
+  <button class="ghost" id="btnClear" type="button" title="Clear the selected piano notes, not saved chords">Clear</button>
   </div>
 </header>
 
@@ -62,27 +62,27 @@
         <section id="ktPractice" hidden tabindex="-1" aria-label="Practice controls">
           <div class="kt-setup">
             <div class="kt-slot-label"><strong id="ktChord">No saved chords</strong><small id="ktNext"></small></div>
-            <label>Meter <select id="ktMeter" class="ctrl mini">
+            <label>Meter <select id="ktMeter" class="ctrl mini" title="Choose the time signature">
               <option value="2/4">2/4</option><option value="3/4">3/4</option>
               <option value="4/4" selected>4/4</option><option value="5/4">5/4</option>
               <option value="6/8">6/8</option><option value="7/8">7/8</option>
             </select></label>
-            <label>Hit on <select id="ktTarget" class="ctrl mini">
+            <label>Hit on <select id="ktTarget" class="ctrl mini" title="Choose which beats to play or record chords on">
               <option value="1">Beat 1</option><option value="2">Beat 2</option>
               <option value="3">Beat 3</option><option value="4">Beat 4</option>
               <option value="rotate">Rotate 1–4</option>
             </select></label>
-            <div class="kt-tempo-control"><span id="ktTempoLabel">BPM</span><button id="ktTempo" class="ctrl mini" type="button" value="72" aria-label="Tap tempo, 72 BPM" aria-describedby="ktTempoLabel" aria-keyshortcuts="ArrowUp ArrowDown">Tap · 72</button></div>
-            <label class="kt-measure-control">Measures <select class="ctrl mini" id="ktMeasures" title="Measures per pass, not including count-in"><option value="">Auto</option></select></label>
+            <div class="kt-tempo-control"><span id="ktTempoLabel">BPM</span><button id="ktTempo" class="ctrl mini" type="button" value="72" aria-label="Tap tempo, 72 BPM" aria-describedby="ktTempoLabel" aria-keyshortcuts="ArrowUp ArrowDown" title="Tap along several times to set the tempo">Tap · 72</button></div>
+            <label class="kt-measure-control">Measures <select class="ctrl mini" id="ktMeasures" title="Choose measures per pass, or Auto for the original length"><option value="">Auto</option></select></label>
           </div>
           <div class="kt-beats" role="group" aria-label="4 beats per bar">
             <span>1</span><span>2</span><span>3</span><span>4</span>
           </div>
           <div class="kt-transport">
-            <button class="ctrl mini" id="ktClick" type="button" aria-pressed="false">Metronome</button>
-            <button class="ctrl mini" id="ktDemo" type="button">Example</button>
-            <button class="ctrl mini" id="ktAutoTranspose" type="button" aria-pressed="false" title="Change key after each successful pass">Auto Transpose</button>
-            <select class="ctrl mini" id="ktTransposeStep" aria-label="Auto Transpose interval">
+            <button class="ctrl mini" id="ktClick" type="button" aria-pressed="false" title="Turn the metronome on or off">Metronome</button>
+            <button class="ctrl mini" id="ktDemo" type="button" title="Hear and see an example of the progression">Example</button>
+            <button class="ctrl mini" id="ktAutoTranspose" type="button" aria-pressed="false" title="Change key after a successful practice pass">Auto Transpose</button>
+            <select class="ctrl mini" id="ktTransposeStep" aria-label="Auto Transpose interval" title="Choose how far to move up or down each pass">
               <optgroup label="Up">
                 <option value="1">Up 1 half step</option><option value="2">Up 2 half steps</option>
                 <option value="3">Up 3 half steps</option><option value="4">Up 4 half steps</option>
@@ -94,13 +94,13 @@
                 <option value="-5">Down 5 half steps</option><option value="-6">Down 6 half steps</option>
               </optgroup>
             </select>
-            <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false">Loop</button>
-            <button class="ctrl mini" id="ktReverse" type="button" aria-pressed="false" aria-label="Reverse chord order" title="Switch chord order">1 → 12</button>
-            <button class="ctrl mini accent" id="ktStart" type="button" aria-keyshortcuts="Space" title="Start (Space)">Start</button>
-            <button class="ctrl mini" id="ktRecordChords" type="button" aria-pressed="false">Record chords</button>
-            <button class="ctrl mini" id="ktRecordedTiming" type="button" aria-pressed="false" title="Use the last take’s beats and rests" hidden>Recorded timing</button>
-            <button class="ctrl mini" id="ktStop" type="button" aria-keyshortcuts="Space" title="Stop (Space)" hidden>Stop</button>
-            <button class="ctrl mini" id="ktPlay" type="button" disabled>Play selected</button>
+            <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false" title="Repeat Practice until you stop it">Loop</button>
+            <button class="ctrl mini" id="ktReverse" type="button" aria-pressed="false" aria-label="Reverse chord order" title="Switch between forward and reverse slot order">1 → 12</button>
+            <button class="ctrl mini accent" id="ktStart" type="button" aria-keyshortcuts="Space" title="Start Practice (Space)">Start</button>
+            <button class="ctrl mini" id="ktRecordChords" type="button" aria-pressed="false" title="Record MIDI chords on the selected beats">Record chords</button>
+            <button class="ctrl mini" id="ktRecordedTiming" type="button" aria-pressed="false" hidden title="Use the last take’s beats and rests">Recorded timing</button>
+            <button class="ctrl mini" id="ktStop" type="button" aria-keyshortcuts="Space" hidden title="Stop Practice (Space)">Stop</button>
+            <button class="ctrl mini" id="ktPlay" type="button" disabled title="Play the selected notes on the on-screen piano">Play selected</button>
           </div>
           <div class="kt-feedback" id="ktFeedback" role="status"></div>
           <div class="kt-results" id="ktResults" aria-label="Results by slot"></div>
@@ -108,29 +108,29 @@
             <summary>Timing log</summary>
             <div class="kt-timing-actions">
               <label><input id="ktTimingRecord" type="checkbox"> Record</label>
-              <button class="ctrl mini" id="ktTimingDownload" type="button" disabled>Download log</button>
+              <button class="ctrl mini" id="ktTimingDownload" type="button" disabled title="Download your practice timing log">Download log</button>
             </div>
             <small>Stays in this tab until you download it.</small>
           </details>
         </section>
 
         <div class="bankSelector" id="bankSelector">
-          <button class="bankBtn" id="btnBankPrev" type="button" aria-label="Previous scale">◀</button>
-          <button class="bankBtn bankCurrent" id="btnBankCurrent" type="button" aria-label="Current scale">C</button>
-          <button class="bankBtn" id="btnBankNext" type="button" aria-label="Next scale">▶</button>
+          <button class="bankBtn" id="btnBankPrev" type="button" aria-label="Previous scale" title="Switch to the previous chord bank">◀</button>
+          <button class="bankBtn bankCurrent" id="btnBankCurrent" type="button" aria-label="Current scale" title="Choose the chord bank to show">C</button>
+          <button class="bankBtn" id="btnBankNext" type="button" aria-label="Next scale" title="Switch to the next chord bank">▶</button>
         </div>
 
         <div class="transposeCluster" role="group" aria-label="Transpose controls">
-          <button class="ctrl mini accent" id="btnDown" type="button" aria-label="Transpose down">▼</button>
-          <button class="ctrl mini transposeKey" id="transposeKeyText" type="button" aria-label="Current scale bank">C</button>
-          <button class="ctrl mini accent" id="btnUp" type="button" aria-label="Transpose up">▲</button>
+          <button class="ctrl mini accent" id="btnDown" type="button" aria-label="Transpose down" title="Move the selected notes down one half step">▼</button>
+          <button class="ctrl mini transposeKey" id="transposeKeyText" type="button" aria-label="Current scale bank" title="Choose the chord bank to show">C</button>
+          <button class="ctrl mini accent" id="btnUp" type="button" aria-label="Transpose up" title="Move the selected notes up one half step">▲</button>
         </div>
 
         <div class="cluster octaveAltCluster">
-          <button class="ctrl mini" id="btnPlus" type="button" aria-label="Invert up">↥</button>
-          <button class="ctrl mini" id="btnMinus" type="button" aria-label="Invert down">↧</button>
-          <button class="ctrl mini" id="btnAlternates" type="button" aria-label="Alternate chords">≈</button>
-          <button class="ctrl mini" id="btnUndo" type="button" aria-label="Undo alternate chord" hidden>↶</button>
+          <button class="ctrl mini" id="btnPlus" type="button" aria-label="Invert up" title="Move the lowest selected note up an octave">↥</button>
+          <button class="ctrl mini" id="btnMinus" type="button" aria-label="Invert down" title="Move the highest selected note down an octave">↧</button>
+          <button class="ctrl mini" id="btnAlternates" type="button" aria-label="Alternate chords" title="Find alternative chords for the selected notes">≈</button>
+          <button class="ctrl mini" id="btnUndo" type="button" aria-label="Undo alternate chord" hidden title="Restore the previous chord selection">↶</button>
         </div>
       </div>
 
@@ -138,11 +138,11 @@
         <span>Chord Memory</span>
         <span id="slotActionStatus" role="status"></span>
         <div class="slot-shift-arrows" role="group" aria-label="Transpose saved slots">
-          <button class="ghost" id="transposeSlotsDown" type="button" aria-label="Transpose saved slots down" title="Transpose saved slots down" aria-haspopup="dialog" aria-controls="transposeSlotsModal">▼</button>
-          <button class="ghost" id="transposeSlotsUp" type="button" aria-label="Transpose saved slots up" title="Transpose saved slots up" aria-haspopup="dialog" aria-controls="transposeSlotsModal">▲</button>
+          <button class="ghost" id="transposeSlotsDown" type="button" aria-label="Transpose saved slots down" aria-haspopup="dialog" aria-controls="transposeSlotsModal" title="Preview moving saved chords down a half step">▼</button>
+          <button class="ghost" id="transposeSlotsUp" type="button" aria-label="Transpose saved slots up" aria-haspopup="dialog" aria-controls="transposeSlotsModal" title="Preview moving saved chords up a half step">▲</button>
         </div>
-        <button class="ghost" id="slotEdit" type="button" aria-pressed="false">Edit</button>
-        <button class="ghost" id="clearChordBank" type="button" aria-haspopup="dialog" aria-controls="clearChordBankModal" disabled>Clear All</button>
+        <button class="ghost" id="slotEdit" type="button" aria-pressed="false" title="Turn on editing, then choose a memory slot">Edit</button>
+        <button class="ghost" id="clearChordBank" type="button" aria-haspopup="dialog" aria-controls="clearChordBankModal" disabled title="Clear saved chords in this bank after confirming">Clear All</button>
       </div>
       <div class="memoryStrip" id="memoryGrid" role="group" aria-label="Chord memory">
         <button class="ghost memAddTile" id="addMemorySlot" type="button" aria-label="Add a chord memory slot" title="Add a chord memory slot">+</button>
@@ -160,8 +160,8 @@
     </div>
     <p id="clearChordBankMessage"></p>
     <form id="clearChordBankForm" class="slot-editor-footer">
-      <button class="ghost" id="clearChordBankCancel" type="button">Cancel</button>
-      <button class="ghost" id="clearChordBankConfirm" type="submit">Clear All</button>
+      <button class="ghost" id="clearChordBankCancel" type="button" title="Keep the saved chords and close">Cancel</button>
+      <button class="ghost" id="clearChordBankConfirm" type="submit" title="Remove all saved chords in the bank shown">Clear All</button>
     </form>
     <p id="clearChordBankError" role="status"></p>
   </dialog>
@@ -169,40 +169,40 @@
   <dialog id="transposeSlotsModal" aria-labelledby="transposeSlotsTitle">
     <div class="kt-dialog-head">
       <h2 id="transposeSlotsTitle">Transpose saved chords</h2>
-      <button class="ghost" id="transposeSlotsClose" type="button" aria-label="Close transpose slots">×</button>
+      <button class="ghost" id="transposeSlotsClose" type="button" aria-label="Close transpose slots" title="Close without changing the saved chords">×</button>
     </div>
     <form id="transposeSlotsForm">
       <div class="slot-shift-arrows" role="group" aria-label="Semitones to shift">
-        <button class="ghost" id="transposePreviewDown" type="button" aria-label="Preview one semitone lower">▼</button>
+        <button class="ghost" id="transposePreviewDown" type="button" aria-label="Preview one semitone lower" title="Preview one half step lower">▼</button>
         <output id="transposeSlotsShift" aria-live="polite">+1 semitone</output>
-        <button class="ghost" id="transposePreviewUp" type="button" aria-label="Preview one semitone higher">▲</button>
+        <button class="ghost" id="transposePreviewUp" type="button" aria-label="Preview one semitone higher" title="Preview one half step higher">▲</button>
       </div>
       <p id="transposeSlotsStatus" role="status"></p>
       <ol id="transposeSlotsPreview" aria-label="Saved chord preview"></ol>
-      <button class="ghost" id="transposeSlotsApply" type="submit">Apply</button>
+      <button class="ghost" id="transposeSlotsApply" type="submit" title="Save the transposition shown in the preview">Apply</button>
     </form>
   </dialog>
 
   <dialog id="slotEditor" aria-labelledby="slotEditorTitle">
     <div class="slot-editor-head">
       <h2 id="slotEditorTitle">Memory slot</h2>
-      <button class="ghost" id="slotEditorClose" type="button" aria-label="Close slot editor">×</button>
+      <button class="ghost" id="slotEditorClose" type="button" aria-label="Close slot editor" title="Close the slot editor">×</button>
     </div>
     <p id="slotEditorCurrent"></p>
     <div class="slot-editor-actions">
-      <button class="ctrl mini" data-slot-action="load" type="button">Load notes</button>
-      <button class="ctrl mini accent" data-slot-action="save" type="button">Save</button>
-      <button class="ctrl mini" data-slot-action="rename" type="button">Rename</button>
-      <button class="ctrl mini" data-slot-action="copy" type="button">Copy</button>
-      <button class="ctrl mini" data-slot-action="cut" type="button">Cut</button>
-      <button class="ctrl mini" data-slot-action="paste" type="button">Paste</button>
-      <button class="ctrl mini" data-slot-action="clear" type="button">Clear</button>
+      <button class="ctrl mini" data-slot-action="load" type="button" title="Load these notes onto the piano">Load notes</button>
+      <button class="ctrl mini accent" data-slot-action="save" type="button" title="Save the selected piano notes here">Save</button>
+      <button class="ctrl mini" data-slot-action="rename" type="button" title="Change the chord’s name">Rename</button>
+      <button class="ctrl mini" data-slot-action="copy" type="button" title="Copy this chord to paste into another slot">Copy</button>
+      <button class="ctrl mini" data-slot-action="cut" type="button" title="Move this chord to another slot">Cut</button>
+      <button class="ctrl mini" data-slot-action="paste" type="button" title="Place the copied chord in this slot">Paste</button>
+      <button class="ctrl mini" data-slot-action="clear" type="button" title="Remove this chord after confirming">Clear</button>
     </div>
     <form id="slotEditorConfirm" hidden>
       <label id="slotEditorNameLabel">Chord name <input id="slotEditorName" type="text" maxlength="80"></label>
       <div class="slot-editor-footer">
-        <button class="ghost" id="slotEditorBack" type="button">Back</button>
-        <button class="ghost" id="slotEditorSubmit" type="submit">Confirm</button>
+        <button class="ghost" id="slotEditorBack" type="button" title="Go back to slot actions without saving">Back</button>
+        <button class="ghost" id="slotEditorSubmit" type="submit" title="Confirm the action shown">Confirm</button>
       </div>
     </form>
     <p id="slotEditorMessage" role="status"></p>
@@ -211,14 +211,14 @@
   <dialog id="ktMidiDialog" aria-labelledby="ktMidiTitle">
     <form method="dialog" class="kt-dialog-head">
       <h2 id="ktMidiTitle">MIDI keyboard</h2>
-      <button class="ghost" aria-label="Close MIDI settings">×</button>
+      <button class="ghost" aria-label="Close MIDI settings" title="Close MIDI settings">×</button>
     </form>
     <p id="ktMidiStatus" role="status"></p>
     <div class="kt-midi-controls">
-      <button class="ghost" id="ktConnect" type="button">Connect MIDI</button>
-      <label id="ktPortLabel" hidden>Input <select id="ktPort"></select></label>
+      <button class="ghost" id="ktConnect" type="button" title="Ask the browser to connect to your MIDI keyboard">Connect MIDI</button>
+      <label id="ktPortLabel" hidden>Input <select id="ktPort" title="Choose which MIDI input to use"></select></label>
       <label id="ktSizeLabel" hidden>Keyboard size
-        <select id="ktSize">
+        <select id="ktSize" title="Match the display to the size of your keyboard">
           <option value="25">25 keys</option>
           <option value="32">32 keys</option>
           <option value="37">37 keys</option>
@@ -230,7 +230,7 @@
         </select>
       </label>
       <label id="ktPianoSoundLabel" class="kt-sound-switch" hidden><input id="ktPianoSound" type="checkbox"> Piano sound</label>
-      <button class="ghost" id="ktDisconnect" type="button" hidden>Disconnect</button>
+      <button class="ghost" id="ktDisconnect" type="button" hidden title="Disconnect the current MIDI keyboard">Disconnect</button>
     </div>
   </dialog>
   <!-- ===== MENU MODAL ===== -->
@@ -239,26 +239,26 @@
     <div class="modalCard" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
       <div class="modalHead">
         <div class="modalTitle" id="menuTitle">Menu</div>
-        <button class="ghost" type="button" data-close="menuModal" aria-label="Close">✕</button>
+        <button class="ghost" type="button" data-close="menuModal" aria-label="Close" title="Close">✕</button>
       </div>
 
       <div class="modalSection">
         <div class="modalLabel">Scale</div>
-        <button class="ghost" type="button" id="btnPickScale">Pick / Manage Scales</button>
+        <button class="ghost" type="button" id="btnPickScale" title="Choose a key’s chord bank">Pick / Manage Scales</button>
         <div class="modalHint" id="scaleHint">Used for choosing which scale bank your chords save into.</div>
       </div>
 
       <div class="modalSection">
         <div class="modalLabel">Chord Memory</div>
-        <button class="ghost" type="button" id="btnOpenMemory">Open Memory Manager</button>
+        <button class="ghost" type="button" id="btnOpenMemory" title="Open the chord memory manager">Open Memory Manager</button>
         <div class="modalHint">Store up to 12 chords per scale. Transpose changes only the working notes.</div>
       </div>
 
       <div class="modalSection">
         <div class="modalLabel">Backup & Share</div>
         <div class="actionRow">
-          <button class="ghost" type="button" id="btnExport">Export Data</button>
-          <button class="ghost" type="button" id="btnImport">Import Data</button>
+          <button class="ghost" type="button" id="btnExport" title="Download a backup of your chord banks">Export Data</button>
+          <button class="ghost" type="button" id="btnImport" title="Restore chord banks from a backup file">Import Data</button>
         </div>
         <div class="modalHint">Backup your chord banks to a file or restore from a previous backup.</div>
         <input type="file" id="fileInput" accept=".json" class="hiddenFileInput" />
@@ -266,7 +266,7 @@
 
       <div class="modalSection">
         <div class="modalLabel">Help</div>
-        <button class="ghost" type="button" id="btnHelp">How to Use This App</button>
+        <button class="ghost" type="button" id="btnHelp" title="Open the quick guide">How to Use This App</button>
         <div class="modalHint">Learn about controls and features.</div>
       </div>
     </div>
@@ -278,7 +278,7 @@
     <div class="modalCard" role="dialog" aria-modal="true" aria-labelledby="memoryTitle">
       <div class="modalHead">
         <div class="modalTitle" id="memoryTitle">Chord Memory</div>
-        <button class="ghost" type="button" data-close="memoryModal" aria-label="Close">✕</button>
+        <button class="ghost" type="button" data-close="memoryModal" aria-label="Close" title="Close">✕</button>
       </div>
 
       <div class="modalSection">
@@ -290,8 +290,8 @@
       <div class="modalSection">
         <div class="modalLabel">Scale</div>
         <div class="scalePickerRow">
-          <select id="scaleSelect" aria-label="Select scale"></select>
-          <button class="ghost" type="button" id="btnScaleAdd">Add</button>
+          <select id="scaleSelect" aria-label="Select scale" title="Choose which key to show"></select>
+          <button class="ghost" type="button" id="btnScaleAdd" title="Add a scale bank">Add</button>
           <!-- Scale banks are fixed (12 keys). Removing scales is disabled. -->
         </div>
         <div class="modalHint" id="scaleListHint">Scales save locally on this device.</div>
@@ -300,8 +300,8 @@
       <div class="modalSection">
         <div class="modalLabel">Slot actions</div>
         <div class="actionRow">
-          <button class="ghost" type="button" id="btnSlotLoad">Load</button>
-          <button class="ghost" type="button" id="btnSlotClear">Clear</button>
+          <button class="ghost" type="button" id="btnSlotLoad" title="Load the chord from the selected slot">Load</button>
+          <button class="ghost" type="button" id="btnSlotClear" title="Clear the selected memory slot">Clear</button>
         </div>
         <div class="modalHint" id="slotHint">Load a chord to practice it, then transpose to move it through keys.</div>
       </div>
@@ -314,14 +314,14 @@
     <div class="modalCard promptCard" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
       <div class="modalHead">
         <div class="modalTitle" id="promptTitle">Name this chord</div>
-        <button class="ghost" type="button" data-close="promptModal" aria-label="Close">✕</button>
+        <button class="ghost" type="button" data-close="promptModal" aria-label="Close" title="Close">✕</button>
       </div>
       <div class="modalSection">
         <input type="text" id="promptInput" class="promptInput" placeholder="Enter chord name" />
       </div>
       <div class="modalSection promptActions">
         <button class="ghost" type="button" data-close="promptModal">Cancel</button>
-        <button class="ghost accent" type="button" id="promptOk">OK</button>
+        <button class="ghost accent" type="button" id="promptOk" title="Confirm the value shown">OK</button>
       </div>
     </div>
   </div>
@@ -332,7 +332,7 @@
     <div class="modalCard" role="dialog" aria-modal="true" aria-labelledby="alternatesTitle">
       <div class="modalHead">
         <div class="modalTitle" id="alternatesTitle">Alternate Chord Suggestions</div>
-        <button class="ghost" type="button" data-close="alternatesModal" aria-label="Close">✕</button>
+        <button class="ghost" type="button" data-close="alternatesModal" aria-label="Close" title="Close">✕</button>
       </div>
       <div class="modalSection">
         <div class="modalHint" id="alternatesHint">Similar chords and voicings you can try:</div>
@@ -347,7 +347,7 @@
     <div class="modalCard helpCard" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
       <div class="modalHead">
         <div class="modalTitle" id="helpTitle">How to Use Piano Chord Transposer</div>
-        <button class="ghost" type="button" data-close="helpModal" aria-label="Close">✕</button>
+        <button class="ghost" type="button" data-close="helpModal" aria-label="Close" title="Close">✕</button>
       </div>
       
       <div class="modalSection">
