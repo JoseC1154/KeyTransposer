@@ -20,7 +20,7 @@ async function setup(t, entries = slots, midiPrefs = {}) {
     runScripts:'outside-only', pretendToBeVisual:true, url:'https://practice.invalid/', virtualConsole,
   });
   const w = dom.window, d = w.document;
-  const bankChords = Array.from({length:12}, () => Array(12).fill(null));
+  const bankChords = Array.from({length:12}, (_, i) => Array(i === 0 ? Math.max(12, ...entries.map(e=>e.slot)) : 12).fill(null));
   for (const {slot, name, midis} of entries) bankChords[0][slot-1] = {name, midis};
   bankChords[1][0] = {name:'Different bank', midis:[61,65,68]};
   w.localStorage.setItem('pct_state_v1', JSON.stringify({currentScalePc:0, bankChords, recordedTakes:midiPrefs.recordedTakes}));
@@ -1386,7 +1386,7 @@ test('Records only enabled beats, groups rolled notes, skips occupied slots and 
   x.at(11745); assert.equal(x.piano.querySelectorAll('.kt-example').length,0);
   x.at(13745); assert.match(x.id('Chord').textContent,/Slot 5/);
 });
-test('Hold 1–3 records a single attack, and the click keeps going when all slots are reserved', async t => {
+test('Hold 1–3 records only beat 1, and the click keeps going past the original twelve slots', async t => {
   const x=await setup(t,Array.from({length:11},(_,i)=>({slot:i+1,name:'Old',midis:[60,64,67]})));
   x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hold-13');
   x.click('RecordChords'); await calm();
@@ -1394,14 +1394,14 @@ test('Hold 1–3 records a single attack, and the click keeps going when all slo
   strike(x,[61,65,68],5140);
   x.setAudio(7.2); x.at(5250);
   x.setAudio(7.5); x.at(5530);
-  assert.match(x.id('Feedback').textContent,/Slots full/);
+  assert.match(x.id('Feedback').textContent,/Captured Slot 12/);
   const n=x.played.length;
   x.setAudio(7.95); x.at(5990);
   assert.ok(x.played.length>n);
   strike(x,[63,67,70],7140);
   x.click('RecordChords');
   assert.deepEqual(stored(x).bankChords[0][11].midis,[61,65,68]);
-  assert.deepEqual(stored(x).recordedTakes[0].events.map(e=>[e.slot,e.bar,e.beat]),[[12,1,1]]);
+  assert.deepEqual(stored(x).recordedTakes[0].events.map(e=>[e.slot,e.bar,e.beat]),[[12,1,1],[13,2,1]]);
 });
 test('No MIDI or no captured chords leaves chord memory untouched', async t => {
   const x=await setup(t,[]);
@@ -1574,4 +1574,67 @@ test('Measures uses the same select control as Meter and Hit on, with Auto and v
   assert.equal(x.id('Measures').options[0].textContent,'Auto');
   assert.equal(x.id('Measures').options[2].disabled,true);
   assert.equal(x.id('Measures').options[3].disabled,false);
+});
+
+test('Recording in a full bank adds slots 13 and 14 without changing the original twelve', async t => {
+  const entries=Array.from({length:12},(_,i)=>({slot:i+1,name:'Old '+(i+1),midis:[60,64,67]}));
+  const x=await setup(t,entries);
+  const before=stored(x).bankChords[0];
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hits-12');
+  x.click('RecordChords'); await calm();
+  assert.equal(x.d.getElementById('addMemorySlot').disabled,true);
+  strike(x,[62,65,69],3140); x.at(3500);
+  strike(x,[64,67,71],3640); x.at(3970);
+  assert.ok(x.d.querySelector('#memoryGrid [data-slot="13"]'));
+  assert.equal(stored(x).bankChords[0].length,12);
+  x.click('RecordChords');
+  const after=stored(x);
+  assert.deepEqual(after.bankChords[0].slice(0,12),before);
+  assert.deepEqual(after.bankChords[0].slice(12).map(e=>e.midis),[[62,65,69],[64,67,71]]);
+  assert.deepEqual(after.recordedTakes[0].events.map(e=>e.slot),[13,14]);
+  assert.equal(x.id('Reverse').textContent,'1 → 14');
+  assert.equal(x.d.getElementById('addMemorySlot').disabled,false);
+  x.click('Demo'); await calm();
+  x.at(6115);
+  assert.match(x.id('Chord').textContent,/Slot 13/);
+});
+test('+ Slot expands only the current bank and expanded slots work in Edit and Clear All', async t => {
+  const x=await setup(t);
+  const $=id=>x.d.getElementById(id);
+  $('addMemorySlot').click();
+  assert.equal(stored(x).bankChords[0].length,13);
+  assert.equal(stored(x).bankChords[1].length,12);
+  assert.equal($('memoryGrid').querySelectorAll('button').length,13);
+  x.w.KTTransposer.capture([62,65,69]);
+  $('slotEdit').click();
+  $('memoryGrid').querySelector('[data-slot="12"]').click();
+  assert.match($('slotEditorTitle').textContent,/Slot 13/);
+  $('slotEditor').querySelector('[data-slot-action="save"]').click();
+  assert.deepEqual(stored(x).bankChords[0][12].midis,[62,65,69]);
+  $('clearChordBank').click();
+  assert.match($('clearChordBankMessage').textContent,/4 saved chords/);
+  $('clearChordBankForm').dispatchEvent(new x.w.Event('submit',{cancelable:true}));
+  assert.deepEqual(stored(x).bankChords[0],Array(13).fill(null));
+  assert.equal(stored(x).bankChords[1][0].name,'Different bank');
+});
+test('Expanded slots and their recorded timing load from storage', async t => {
+  const x=await setup(t,[{slot:13,name:'New chord',midis:[60,64,67]}],{recordedTakes:{
+    0:{meter:'4/4',hit:'1',bars:1,events:[{slot:13,bar:0,beat:1,notes:'60,64,67'}]}
+  }});
+  x.click('Open'); assert.equal(x.id('RecordedTiming').hidden,false);
+  assert.equal(x.d.querySelector('#memoryGrid [data-slot="12"]').classList.contains('filled'),true);
+  x.d.getElementById('btnBankNext').click();
+  assert.equal(x.d.querySelectorAll('#memoryGrid .memBtn').length,12);
+  x.d.getElementById('btnBankPrev').click();
+  assert.equal(x.d.querySelectorAll('#memoryGrid .memBtn').length,13);
+});
+test('Canceling a recording discards provisional slots and leaves saved chords untouched', async t => {
+  const entries=Array.from({length:12},(_,i)=>({slot:i+1,name:'Old '+(i+1),midis:[60,64,67]}));
+  const x=await setup(t,entries);
+  x.click('Open'); await x.midi(); x.set('Tempo','120');
+  x.click('RecordChords'); await calm(); strike(x,[62,65,69],3140); x.at(3500);
+  assert.equal(x.d.querySelectorAll('#memoryGrid .memBtn').length,13);
+  x.click('Open'); // leave without pressing Stop recording
+  assert.equal(x.d.querySelectorAll('#memoryGrid .memBtn').length,12);
+  assert.equal(stored(x).bankChords[0].length,12);
 });

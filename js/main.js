@@ -300,9 +300,11 @@ const STORAGE_KEY = "pct_state_v1";
 let scales = Array.from({ length: 12 }, (_, pc) => pc);
 let currentScalePc = 0; // bank index 0..11
 
-// 12 scale banks × 12 chord slots
-// bankChords[bankPc][slotIndex] = { midis:number[], name:string } | null
-let bankChords = Array.from({ length: 12 }, () => Array.from({ length: 12 }, () => null));
+// Twelve key banks, each starting with twelve slots.
+const MIN_MEMORY_SLOTS = 12, MAX_MEMORY_SLOTS = 96;
+const emptyChordBank = () => Array(MIN_MEMORY_SLOTS).fill(null);
+const validBank = row => Array.isArray(row) && row.length >= MIN_MEMORY_SLOTS && row.length <= MAX_MEMORY_SLOTS;
+let bankChords = Array.from({ length: 12 }, emptyChordBank);
 let recordedTakes = {};
 function takesMatching(chords, takes) {
   if (!takes || typeof takes !== "object") return {};
@@ -310,9 +312,9 @@ function takesMatching(chords, takes) {
     const row = chords[bank];
     return Array.isArray(row) && take && Number.isInteger(take.bars)
       && take.bars >= 1 && take.bars <= 256 && ["2/4","3/4","4/4","5/4","6/8","7/8"].includes(take.meter)
-      && typeof take.hit === "string" && Array.isArray(take.events) && take.events.length > 0 && take.events.length <= 12
+      && typeof take.hit === "string" && Array.isArray(take.events) && take.events.length > 0 && take.events.length <= row.length
       && new Set(take.events.map(e => e?.slot)).size === take.events.length
-      && take.events.every((e,i) => e && Number.isInteger(e.slot) && e.slot >= 1 && e.slot <= 12
+      && take.events.every((e,i) => e && Number.isInteger(e.slot) && e.slot >= 1 && e.slot <= row.length
         && Number.isInteger(e.bar) && e.bar >= 0 && e.bar < take.bars
         && Number.isInteger(e.beat) && e.beat >= 1 && e.beat <= Number(take.meter[0])
         && (!i || (e.bar * 8 + e.beat > take.events[i-1].bar * 8 + take.events[i-1].beat))
@@ -538,12 +540,12 @@ function importChordBanks(fileContent) {
     // Validate each bank
     for (let bankIdx = 0; bankIdx < 12; bankIdx++) {
       const bank = data.bankChords[bankIdx];
-      if (!Array.isArray(bank) || bank.length !== 12) {
+      if (!validBank(bank)) {
         throw new Error(`Invalid bank ${bankIdx} structure`);
       }
       
       // Validate each slot
-      for (let slotIdx = 0; slotIdx < 12; slotIdx++) {
+      for (let slotIdx = 0; slotIdx < bank.length; slotIdx++) {
         const slot = bank[slotIdx];
         if (slot !== null) {
           if (!slot.midis || !Array.isArray(slot.midis) || typeof slot.name !== "string") {
@@ -858,8 +860,30 @@ function getSlot(bankPc, slotIndex) {
   return bankChords?.[bankPc]?.[slotIndex] || null;
 }
 
+function syncMemoryStripSize(requested = 0) {
+  if (!elMemoryGrid) return;
+  const count = bankChords[currentScalePc].length;
+  const visible = Math.max(count, Math.min(MAX_MEMORY_SLOTS, requested));
+  while (elMemoryGrid.childElementCount > visible) elMemoryGrid.lastElementChild.remove();
+  while (elMemoryGrid.childElementCount < visible) {
+    const i = elMemoryGrid.childElementCount;
+    const button = document.createElement("button");
+    button.className = "memBtn";
+    button.type = "button";
+    button.dataset.slot = i;
+    button.textContent = i + 1;
+    button.disabled = i >= count;
+    button.setAttribute("aria-label", "Memory slot " + (i + 1));
+    if (elMemoryGrid.classList.contains("is-editing")) button.setAttribute("aria-haspopup", "dialog");
+    elMemoryGrid.append(button);
+  }
+  elMemoryGrid.setAttribute("aria-label", visible + " chord memory slots");
+}
+
 function renderMemoryButtons() {
   if (!elMemoryGrid) return;
+  syncMemoryStripSize();
+  document.getElementById("addMemorySlot").disabled = bankChords[currentScalePc].length >= MAX_MEMORY_SLOTS;
   const btns = elMemoryGrid.querySelectorAll(".memBtn");
   btns.forEach((btn) => {
     const i = Number(btn.dataset.slot);
@@ -897,9 +921,10 @@ async function savePracticeSlot(i, notes) {
 function syncMemoryModalGrid() {
   if (!elMemoryGridModal) return;
 
-  if (elMemoryGridModal.childElementCount !== 12) {
-    elMemoryGridModal.innerHTML = "";
-    for (let i = 0; i < 12; i++) {
+  const count = bankChords[currentScalePc].length;
+  if (elMemoryGridModal.childElementCount !== count) {
+    elMemoryGridModal.replaceChildren();
+    for (let i = 0; i < count; i++) {
       const b = document.createElement("button");
       b.className = "memBtn";
       b.type = "button";
@@ -985,10 +1010,11 @@ function clearSlot(i) {
 
 
 if (elMemoryGrid) {
-  elMemoryGrid.querySelectorAll(".memBtn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (savingPracticeChord) return;
+  elMemoryGrid.addEventListener("click", event => {
+      const btn = event.target.closest("button.memBtn[data-slot]");
+      if (!btn || btn.disabled || savingPracticeChord) return;
       const i = Number(btn.dataset.slot);
+      if (i >= bankChords[currentScalePc].length) return;
       if (window.KTSlotEditor?.openSlot(currentScalePc, i)) return;
       const practicing = window.KTPractice?.isOpen();
       const practiceNotes = practicing ? window.KTPractice.notesForSlot() || [...selectedMidis] : null;
@@ -1015,9 +1041,26 @@ if (elMemoryGrid) {
       loadSlot(i);
       if (practicing) window.KTPractice.slotLoaded(slot.midis);
       renderMemoryButtons();
-    });
   });
 }
+
+document.getElementById("addMemorySlot").addEventListener("click", () => {
+  const bank = currentScalePc;
+  if (bankChords[bank].length >= MAX_MEMORY_SLOTS) return;
+  window.KTPractice?.beforeSlot();
+  const next = bankChords.map(row => row.slice());
+  const count = next[bank].push(null);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({currentScalePc, bankChords: next, recordedTakes}));
+  } catch {
+    document.getElementById("slotActionStatus").textContent = "Couldn’t save a new slot.";
+    return;
+  }
+  bankChords = next;
+  renderMemoryButtons();
+  syncMemoryModalGrid();
+  document.getElementById("slotActionStatus").textContent = "Added slot " + count + ".";
+});
 
 if (elBtnSlotLoad) {
   elBtnSlotLoad.addEventListener("click", () => {
@@ -1056,11 +1099,12 @@ function loadState() {
     if (typeof p.currentScalePc === "number") currentScalePc = normalizePc(p.currentScalePc);
 
     if (Array.isArray(p.bankChords) && p.bankChords.length === 12) {
-      const next = Array.from({ length: 12 }, () => Array.from({ length: 12 }, () => null));
+      const next = Array.from({ length: 12 }, emptyChordBank);
       for (let bank = 0; bank < 12; bank++) {
         const row = p.bankChords[bank];
-        if (!Array.isArray(row) || row.length !== 12) continue;
-        for (let i = 0; i < 12; i++) {
+        if (!validBank(row)) continue;
+        next[bank] = Array(row.length).fill(null);
+        for (let i = 0; i < row.length; i++) {
           const s = row[i];
           if (!s) continue;
           const midis = Array.isArray(s.midis)
@@ -1172,7 +1216,7 @@ function rebuild() {
   // Keep stored chords wrapped if range changes (octave +/-)
   if (Array.isArray(bankChords) && bankChords.length === 12) {
     for (let bank = 0; bank < 12; bank++) {
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < bankChords[bank].length; i++) {
         const slot = bankChords[bank][i];
         if (!slot || !Array.isArray(slot.midis)) continue;
         slot.midis = slot.midis.map((m) => wrapIntoRange(m, min, max)).sort((a, b) => a - b);
@@ -1404,9 +1448,13 @@ window.KTChordMemory = {
     renderMemoryButtons();
     return true;
   },
+  slotCount: bank => bankChords[bank]?.length ?? 0,
   commit(changes) {
     const next = bankChords.map(bank => bank.slice());
-    for (const { bank, slot, value } of changes) next[bank][slot] = value;
+    for (const { bank, slot, value } of changes) {
+      if (!Number.isInteger(slot) || slot < 0 || slot >= (next[bank]?.length ?? 0)) return false;
+      next[bank][slot] = value;
+    }
     const nextTakes = takesMatching(next, recordedTakes);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({currentScalePc, bankChords: next, recordedTakes: nextTakes}));
@@ -1430,6 +1478,8 @@ window.KTTransposer = {
   displayRange,
   nameFor: detectChordNameFromMidis,
   bank: () => currentScalePc,
+  maxMemorySlots: MAX_MEMORY_SLOTS,
+  previewMemorySlots: syncMemoryStripSize,
   selection: () => ({ notes: [...selectedMidis], name: activeChordName }),
   chords: () => bankChords[currentScalePc].map((slot, i) => slot && ({ notes: slot.midis.slice(), name: slot.name, slot: i + 1 })),
   recordedTake: () => takesMatching(bankChords, recordedTakes)[currentScalePc] || null,
@@ -1439,7 +1489,7 @@ window.KTTransposer = {
     const timeline = [];
     for (const {slot, bar, beat, notes, voices} of events) {
       const i = slot - 1;
-      if (!Number.isInteger(i) || i < 0 || i >= 12 || next[bank][i]) return false;
+      if (!Number.isInteger(i) || i < 0 || i >= MAX_MEMORY_SLOTS || i > next[bank].length || next[bank][i]) return false;
       const midis = [...new Set(notes)].sort((a,b) => a - b);
       if (!midis.length || midis.some(n => !Number.isInteger(n) || n < 21 || n > 108)) return false;
       next[bank][i] = {midis, name: detectChordNameFromMidis(midis) || ""};

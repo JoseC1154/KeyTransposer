@@ -133,7 +133,7 @@
   let shiftInvoker = null, shiftAmount = 0;
   const transposeApply = $("transposeSlotsApply");
   let shiftSource = null;
-  const bankSlots = bank => Array.from({length:12}, (_, slot) => api.get(bank, slot));
+  const bankSlots = bank => Array.from({length:api.slotCount(bank)}, (_, slot) => api.get(bank, slot));
 
   function closeTranspose() {
     shiftSource = null;

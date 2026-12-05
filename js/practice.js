@@ -592,6 +592,7 @@
     recordChords.textContent = "Record chords";
     recordedTiming.disabled = false;
     active = null;
+    api.previewMemorySlots?.();
     if (wasTransposing) { displayed = -1; displaySlot(0); }
     setRoundMode(null);
     for (const button of lockedControls) button.disabled = false;
@@ -666,6 +667,7 @@
   function refreshBank() {
     if (!open() || active || launchPending) return;
     const chords = api.chords();
+    $("Reverse").textContent = reverseOrder ? chords.length + " → 1" : "1 → " + chords.length;
     const skipped = skipSet();
     if (skipped) for (const slot of skipped) if (!chords[slot - 1]) skipped.delete(slot);
     paintSkipped(chords);
@@ -831,6 +833,7 @@
     if (!batch || session.take.events.length >= session.empty.length) return;
     const {bar, beat, notes} = batch;
     const slot = session.empty[session.take.events.length];
+    api.previewMemorySlots?.(slot);
     session.take.events.push({slot, bar, beat, notes: uniqueNotes([...notes]), first: batch.first, voices: [...batch.voices.values()]});
     session.lastPosition = batch.countIndex;
     session.glowUntil = performance.now() + 420;
@@ -901,13 +904,15 @@
     if (roundMode === "record") { stopTransport(); return; }
     if (!open() || active || launchPending) return;
     if (!port) { feedback("Connect MIDI to record chords"); return; }
-    const empty = api.chords().flatMap((chord, i) => chord ? [] : [i + 1]);
-    if (!empty.length) { feedback("No empty memory slots in this bank"); return; }
+    const chords = api.chords();
+    const empty = chords.flatMap((chord, i) => chord ? [] : [i + 1]);
+    for (let slot = chords.length + 1; slot <= api.maxMemorySlots; slot++) empty.push(slot);
+    if (!empty.length) { feedback("Bank is full · use another bank or clear a slot"); return; }
     const token = ++runId, bank = api.bank();
     launchPending = true;
     setRoundMode("record");
     lockExistingControls();
-    for (const button of document.querySelectorAll("#bankSelector button, #memoryGrid button")) {
+    for (const button of document.querySelectorAll("#bankSelector button, #memoryGrid button, .slot-tools button")) {
       if (!button.disabled) { button.disabled = true; lockedControls.add(button); }
     }
     for (const id of ["Demo", "Start", "Click", "Tempo", "Target", "Meter", "Measures", "Loop", "Reverse", "AutoTranspose", "TransposeStep", "RecordedTiming"]) $(id).disabled = true;
@@ -1494,7 +1499,6 @@
     if (active || launchPending) return;
     reverseOrder = !reverseOrder;
     $("Reverse").setAttribute("aria-pressed", String(reverseOrder));
-    $("Reverse").textContent = reverseOrder ? "12 → 1" : "1 → 12";
     refreshBank();
   });
   $("Demo").addEventListener("click", () => launch(true));
