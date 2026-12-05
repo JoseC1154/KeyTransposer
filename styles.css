@@ -1065,3 +1065,6 @@ select{
 #clearChordBankConfirm { color:#ffadb5; border-color:rgba(249,116,129,.55); }
 #clearChordBankError { color:#ffadb5; margin:8px 0 0; }
 #clearChordBankError:empty { margin:0; }
+
+#memoryGrid .memAddTile { min-height:42px; min-width:0; padding:3px; font-size:1.4rem; line-height:1; color:var(--accent); }
+#memoryGrid .memAddTile[hidden] { display:none; }

@@ -142,22 +142,10 @@
           <button class="ghost" id="transposeSlotsUp" type="button" aria-label="Transpose saved slots up" title="Transpose saved slots up" aria-haspopup="dialog" aria-controls="transposeSlotsModal">▲</button>
         </div>
         <button class="ghost" id="slotEdit" type="button" aria-pressed="false">Edit</button>
-        <button class="ghost" id="addMemorySlot" type="button" aria-label="Add a chord memory slot">+ Slot</button>
         <button class="ghost" id="clearChordBank" type="button" aria-haspopup="dialog" aria-controls="clearChordBankModal" disabled>Clear All</button>
       </div>
-      <div class="memoryStrip" id="memoryGrid" role="group" aria-label="12 chord memory slots">
-        <button class="memBtn" type="button" data-slot="0" aria-label="Memory slot 1">1</button>
-        <button class="memBtn" type="button" data-slot="1" aria-label="Memory slot 2">2</button>
-        <button class="memBtn" type="button" data-slot="2" aria-label="Memory slot 3">3</button>
-        <button class="memBtn" type="button" data-slot="3" aria-label="Memory slot 4">4</button>
-        <button class="memBtn" type="button" data-slot="4" aria-label="Memory slot 5">5</button>
-        <button class="memBtn" type="button" data-slot="5" aria-label="Memory slot 6">6</button>
-        <button class="memBtn" type="button" data-slot="6" aria-label="Memory slot 7">7</button>
-        <button class="memBtn" type="button" data-slot="7" aria-label="Memory slot 8">8</button>
-        <button class="memBtn" type="button" data-slot="8" aria-label="Memory slot 9">9</button>
-        <button class="memBtn" type="button" data-slot="9" aria-label="Memory slot 10">10</button>
-        <button class="memBtn" type="button" data-slot="10" aria-label="Memory slot 11">11</button>
-        <button class="memBtn" type="button" data-slot="11" aria-label="Memory slot 12">12</button>
+      <div class="memoryStrip" id="memoryGrid" role="group" aria-label="Chord memory">
+        <button class="ghost memAddTile" id="addMemorySlot" type="button" aria-label="Add a chord memory slot" title="Add a chord memory slot">+</button>
       </div>
     </section>
 
@@ -393,7 +381,7 @@
       <div class="modalSection">
         <div class="helpSectionTitle">💾 Chord Memory</div>
         <div class="helpText">
-          <strong>12 scale banks</strong> (C through B), each starting with <strong>12 chord slots</strong>. Add more with + Slot, or record to add them automatically.
+          <strong>12 scale banks</strong> (C through B), with chord slots you add as needed. Tap + to add a slot, or record to add them automatically.
           <br>• Use bank arrows <strong>◀ ▶</strong> to switch between scales
           <br>• Tap a slot to save the current chord
           <br>• Tap again to load a saved chord

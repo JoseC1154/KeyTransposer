@@ -23,7 +23,8 @@ async function setup(t, entries = slots, midiPrefs = {}) {
   const bankChords = Array.from({length:12}, (_, i) => Array(i === 0 ? Math.max(12, ...entries.map(e=>e.slot)) : 12).fill(null));
   for (const {slot, name, midis} of entries) bankChords[0][slot-1] = {name, midis};
   bankChords[1][0] = {name:'Different bank', midis:[61,65,68]};
-  w.localStorage.setItem('pct_state_v1', JSON.stringify({currentScalePc:0, bankChords, recordedTakes:midiPrefs.recordedTakes}));
+  w.localStorage.setItem('pct_state_v1', JSON.stringify({currentScalePc:0, bankChords, recordedTakes:midiPrefs.recordedTakes,
+    revealedSlots:Object.hasOwn(midiPrefs,"revealedSlots") ? midiPrefs.revealedSlots : bankChords.map(row=>row.length)}));
   w.HTMLDialogElement.prototype.showModal = function(){ this.setAttribute('open',''); };
   w.HTMLDialogElement.prototype.close = function(){ this.removeAttribute('open'); };
   t.after(() => { w.close(); assert.deepEqual(errors, []); });
@@ -1604,7 +1605,7 @@ test('+ Slot expands only the current bank and expanded slots work in Edit and C
   $('addMemorySlot').click();
   assert.equal(stored(x).bankChords[0].length,13);
   assert.equal(stored(x).bankChords[1].length,12);
-  assert.equal($('memoryGrid').querySelectorAll('button').length,13);
+  assert.equal($('memoryGrid').querySelectorAll('.memBtn').length,13);
   x.w.KTTransposer.capture([62,65,69]);
   $('slotEdit').click();
   $('memoryGrid').querySelector('[data-slot="12"]').click();
@@ -1681,4 +1682,36 @@ test('A correct held note does not turn red when Practice advances to a differen
   x.at(5140);
   x.send(0x90,72,90);
   assert.equal(key(72).classList.contains('kt-wrong'),true);
+});
+
+test('An unused bank shows just + and each click reveals exactly one numbered tile', async t => {
+  const x=await setup(t,[],{revealedSlots:null});
+  const grid=x.d.getElementById('memoryGrid'), add=x.d.getElementById('addMemorySlot');
+  const tiles=()=>[...grid.children].map(el=>el.textContent.trim());
+  assert.deepEqual(tiles(),['+']);
+  assert.match(add.getAttribute('aria-label'),/memory slot/);
+  add.click(); assert.deepEqual(tiles(),['1','+']);
+  add.click(); assert.deepEqual(tiles(),['1','2','+']);
+  assert.equal(stored(x).revealedSlots[0],2);
+  assert.equal(stored(x).bankChords[0].length,12);
+  x.d.getElementById('btnBankNext').click();
+  x.d.getElementById('btnBankPrev').click();
+  assert.deepEqual(tiles(),['1','2','+']);
+});
+
+test('Recording in an unused bank reveals captured slots without exposing placeholders', async t => {
+  const x=await setup(t,[],{revealedSlots:null});
+  const grid=x.d.getElementById('memoryGrid');
+  const tiles=()=>[...grid.children].map(el=>el.textContent.trim());
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hits-12');
+  x.click('RecordChords'); await calm();
+  strike(x,[60,64,67],3140); x.at(3510);
+  assert.deepEqual(tiles(),['1','+']);
+  strike(x,[62,65,69],3640); x.at(3990);
+  x.click('RecordChords');
+  assert.deepEqual(tiles(),['1','2','+']);
+  assert.equal(stored(x).bankChords[0].filter(Boolean).length,2);
+  x.d.getElementById('clearChordBank').click();
+  x.d.getElementById('clearChordBankForm').dispatchEvent(new x.w.Event('submit',{cancelable:true}));
+  assert.deepEqual(tiles(),['+']);
 });

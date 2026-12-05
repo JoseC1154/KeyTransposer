@@ -681,7 +681,8 @@
   function refreshBank() {
     if (!open() || active || launchPending) return;
     const chords = api.chords();
-    $("Reverse").textContent = reverseOrder ? chords.length + " → 1" : "1 → " + chords.length;
+    const lastSlot = Math.max(1, api.visibleMemorySlots?.() ?? chords.length);
+    $("Reverse").textContent = reverseOrder ? lastSlot + " → 1" : "1 → " + lastSlot;
     const skipped = skipSet();
     if (skipped) for (const slot of skipped) if (!chords[slot - 1]) skipped.delete(slot);
     paintSkipped(chords);

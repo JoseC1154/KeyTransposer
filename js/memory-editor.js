@@ -247,7 +247,7 @@
     }
     const changes = slots.flatMap((value, slot) => value ? [{bank, slot, value:null}] : []);
     api.prepareEdit();
-    if (!api.commit(changes)) {
+    if (!api.commit(changes, {collapseBank: bank})) {
       $("clearChordBankError").textContent = "Couldn’t save. No slots were cleared.";
       return;
     }
