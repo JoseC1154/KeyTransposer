@@ -443,6 +443,22 @@
     trace.events.push({ type, atMs: relativeMs(time), ...fields });
     if (downloadTrace.disabled) downloadTrace.disabled = false;
   }
+  function traceCapture(type, session, fields = {}, time) {
+    if (!recording) return;
+    traceEvent(type, { phase: "recording", takeId: session.traceId, ...fields }, time);
+  }
+  function traceCaptureStart(session, reason) {
+    if (!recording) return;
+    const {plan, take} = session;
+    traceCapture("recording-plan", session, {
+      reason, bank: session.bank, bpm: Number($("Tempo").value), meter: take.meter, hitOn: take.hit,
+      beatLengthMs: plan.step, countInStartMs: relativeMs(plan.start),
+      firstBarMs: relativeMs(plan.start + plan.step * plan.count),
+      metronomeStartAudioSec: session.audioStart, beatsPerBar: plan.count,
+      captureWindowMs: plan.step * .46, maxRollMs: Math.min(200, plan.step * .43),
+      emptySlots: [...session.empty],
+    });
+  }
   function targetTimes(target) {
     return target ? {
       slot: target.slot, ...(target.recordedBar == null ? {} : {bar: target.recordedBar + 1}), beat: target.beat, expectedMidi: [...target.notes],
@@ -488,7 +504,8 @@
     if (recording) {
       trace = { origin: performance.now(), events: [], dropped: 0 };
       downloadTrace.disabled = true;
-      tracePlan("recording enabled during practice");
+      if (active?.take) traceCaptureStart(active, "log enabled mid-take");
+      else tracePlan("log enabled during practice");
     }
   });
   downloadTrace.addEventListener("click", () => {
@@ -610,6 +627,9 @@
     launchPending = false;
     cancelAnimationFrame(frame);
     if (recording && practiceRunning()) traceEvent("stop", { reason: message || "practice closed" });
+    if (active?.take && !active.finishing) traceCapture("recording-stop", active, {
+      outcome: "discarded", reason: message || "transport closed", capturedChords: active.take.events.length,
+    });
     const wasTransposing = !!active?.autoStep;
     recordChords.disabled = false;
     recordChords.setAttribute("aria-pressed", "false");
@@ -874,6 +894,12 @@
     const slot = session.empty[session.take.events.length];
     api.previewMemorySlots?.(slot);
     session.take.events.push({slot, bar, beat, notes: uniqueNotes([...notes]), first: batch.first, voices: [...batch.voices.values()]});
+    if (recording) traceCapture("chord-captured", session, {
+      slot, bar: bar + 1, beat, midi: uniqueNotes([...notes]),
+      targetMs: relativeMs(session.plan.start + (session.plan.count + batch.countIndex) * session.plan.step),
+      firstInputMs: relativeMs(batch.first),
+      notes: [...batch.voices.values()].map(v => ({midi:v.note, inputMs:relativeMs(v.start)})),
+    });
     session.lastPosition = batch.countIndex;
     session.glowUntil = performance.now() + 420;
     paintPlayingSlot(slot, "captured");
@@ -884,24 +910,31 @@
   function collectChord(session, msg, clock, attack) {
     const {note, key} = msg;
     const addVoice = batch => {
-      if (batch.voices.has(note)) return;
+      if (batch.voices.has(note)) return "duplicate pitch in chord";
       const voice = {note, start: clock, end: null, channel: Number(key.split(":")[0])};
       batch.notes.add(note);
       batch.voices.set(note, voice);
       session.keyVoices.set(attack, voice);
+      return "collected";
     };
-    if (note < 21 || note > 108 || session.take.events.length >= session.empty.length) return;
+    if (note < 21 || note > 108) return "outside piano range";
+    if (session.take.events.length >= session.empty.length) return "no slots available";
     const pos = capturePosition(session.plan, session.take.hit, clock);
     if (session.batch && clock >= session.batch.first && clock <= session.batch.until
       && (!pos || pos.countIndex <= session.batch.countIndex)) {
-      addVoice(session.batch);
-      return;
+      return addVoice(session.batch);
     }
-    if (!pos || pos.countIndex <= (session.batch?.countIndex ?? session.lastPosition)) return;
+    if (!pos) {
+      const pulse = (clock - session.plan.start) / session.plan.step - session.plan.count;
+      if (Math.round(pulse) < 0) return "count-in";
+      if (Math.round(pulse) >= MAX_TAKE_BARS * session.plan.count) return "take limit reached";
+      return Math.abs(pulse - Math.round(pulse)) > .46 ? "outside capture window" : "not a selected hit beat";
+    }
+    if (pos.countIndex <= (session.batch?.countIndex ?? session.lastPosition)) return "beat already captured";
     flushCapturedChord(session);
-    if (session.take.events.length >= session.empty.length) return;
+    if (session.take.events.length >= session.empty.length) return "no slots available";
     session.batch = {...pos, first: clock, until: clock + Math.min(200, session.plan.step * .43), notes: new Set(), voices: new Map()};
-    addVoice(session.batch);
+    return addVoice(session.batch);
   }
   function tickRecording(session, now) {
     const {plan, take} = session;
@@ -928,14 +961,26 @@
     const last = take.events.at(-1), stoppedAt = performance.now();
     const bars = Math.min(MAX_TAKE_BARS, Math.max((last?.bar ?? 0) + 1,
       Math.floor((stoppedAt - plan.start) / (plan.count * plan.step))));
+    session.finishing = true;
     stop();
-    if (!last) return feedback("No chords captured");
+    if (!last) {
+      traceCapture("recording-stop", session, {outcome: "empty", bars}, stoppedAt);
+      return feedback("No chords captured");
+    }
     const events = take.events.map(({first, voices, ...event}) => ({...event, voices: voices.map(v => [
       v.note,
       Math.round(Math.max(0, (v.start - first) / plan.step) * 10000) / 10000,
       Math.round(clamp(((v.end ?? stoppedAt) - v.start) / plan.step, .02, bars * plan.count) * 10000) / 10000,
     ])}));
-    if (!api.saveRecordedTake(bank, {...take, bars, events})) return feedback("Could not save · existing slots unchanged");
+    const saved = api.saveRecordedTake(bank, {...take, bars, events});
+    traceCapture("recording-stop", session, {
+      outcome: saved ? "saved" : "save failed", bars, capturedChords: events.length,
+      savedSlots: saved ? events.map(({slot, bar, beat, notes, voices}) => ({
+        slot, bar: bar + 1, beat, midi: notes, voices: voices.map(([midi, delayBeats, durationBeats]) =>
+          ({midi, delayBeats, durationBeats})),
+      })) : [],
+    }, stoppedAt);
+    if (!saved) return feedback("Could not save · existing slots unchanged");
     useRecordedTiming(api.recordedTake());
     feedback(take.events.length + (take.events.length === 1 ? " chord" : " chords") + " saved · " + bars + (bars === 1 ? " bar" : " bars"), "on");
   }
@@ -966,6 +1011,8 @@
       const { audioStart, start } = clocks();
       const plan = makePlan(start, bpm, hit, 1, meter);
       active = { take: {meter, hit, events: []}, plan, audioStart, nextClick: 0, empty, bank, batch: null, lastPosition: -1, glowUntil: 0, keyVoices: new Map(), pedalVoices: new Map() };
+      active.traceId = token;
+      traceCaptureStart(active, "start");
       renderResults();
       feedback("Count in · 1 bar");
       tick();
@@ -1115,6 +1162,8 @@
       if (active?.take) {
         const voice = active.keyVoices.get(releasedAttack);
         if (voice) {
+          if (recording) traceCapture("recording-release", active, {midi: voice.note, channel: channel + 1,
+            keyReleaseMs: relativeMs(clock), pedalHeld: pedalDown.has(channel)});
           active.keyVoices.delete(releasedAttack);
           if (pedalDown.has(channel)) active.pedalVoices.set(msg.key, voice);
           else voice.end = clock;
@@ -1152,7 +1201,15 @@
     if (active?.take) {
       const prior = active.pedalVoices.get(msg.key);
       if (prior) { prior.end = clock; active.pedalVoices.delete(msg.key); }
-      collectChord(active, msg, clock, attack);
+      const reason = collectChord(active, msg, clock, attack);
+      if (recording) {
+        const pos = capturePosition(active.plan, active.take.hit, clock);
+        traceCapture("recording-note-decision", active, {midi:msg.note, inputMs:relativeMs(clock), reason,
+          candidate: pos ? {bar:pos.bar + 1, beat:pos.beat,
+            offsetMs:clock - (active.plan.start + (active.plan.count + pos.countIndex) * active.plan.step)} : null,
+          collectedFor: reason === "collected" ? {bar:active.batch.bar + 1, beat:active.batch.beat} : null,
+        });
+      }
       return;
     }
     if (!practiceRunning()) return;
@@ -1438,12 +1495,29 @@
       const msg = midiMessage(event.data);
       const now = performance.now(), stamp = event.timeStamp;
       const clock = validStamp(stamp, now) ? stamp : now;
-      if (msg) processNote(msg, clock, event.data[2], now, stamp);
+      if (msg) {
+        if (recording && active?.take) traceCapture(msg.down ? "note-on" : "note-off", active, {
+          midi: msg.note, channel: Number(msg.key.split(":")[0]) + 1, velocity: event.data[2],
+          inputMs: relativeMs(clock), receivedMs: relativeMs(now), receiveDelayMs: now - clock,
+          timestampSource: validStamp(stamp, now) ? "MIDI event" : "handler clock",
+          ...(msg.down && (document.hidden || held.has(msg.key))
+            ? {reason: document.hidden ? "tab hidden" : "duplicate note-on"} : {}),
+        }, now);
+        processNote(msg, clock, event.data[2], now, stamp);
+      }
       else {
         if (recording && practiceRunning() && event.data?.length === 3
           && (event.data[0] & 240) === 176 && event.data[1] === 64) {
           traceEvent("sustain", { channel: (event.data[0] & 15) + 1, down: event.data[2] >= 64,
             inputMs: relativeMs(clock), receivedMs: relativeMs(now) }, now);
+        }
+        if (recording && active?.take && event.data?.length === 3
+          && (event.data[0] & 240) === 176 && event.data[1] === 64) {
+          const channel = event.data[0] & 15, down = event.data[2] >= 64;
+          traceCapture("sustain", active, {channel:channel + 1, down, value:event.data[2],
+            inputMs:relativeMs(clock), receivedMs:relativeMs(now),
+            sustainedMidi:[...active.pedalVoices.values()].filter(v => v.channel === channel).map(v => v.note),
+          }, now);
         }
         processPedal(event.data, clock);
       }

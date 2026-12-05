@@ -1842,3 +1842,47 @@ test('A saved take from an earlier build is used on reload unless explicitly tur
   assert.equal(z.id('Target').value,'3');
   assert.equal(z.id('Measures').value,'7');
 });
+
+test('Timing download includes recording before Practice, with raw MIDI, ignored notes and saved sustain lengths', async t => {
+  const x=await setup(t,[]);
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hold-13');
+  x.click('TimingRecord');
+  x.click('RecordChords'); await calm();
+  x.at(1650); x.send(0x90,55,80); x.send(0x80,55,0);
+  x.at(3140); x.send(0xb0,64,127);
+  for (const n of [60,64,67]) x.send(0x90,n,90);
+  x.at(3310); for (const n of [60,64,67]) x.send(0x80,n,0);
+  x.at(3640); x.send(0x90,72,75); x.send(0x80,72,0);
+  x.at(4850); x.send(0xb0,64,0); x.at(4990); x.click('RecordChords');
+  const {events}=await readTimingDownload(x);
+  assert.ok(events.every(e=>e.phase==='recording' && e.takeId===events[0].takeId));
+  assert.equal(events[0].type,'recording-plan');
+  assert.equal(events[0].hitOn,'hold-13');
+  assert.equal(events[0].bpm,120);
+  assert.equal(events.filter(e=>e.type==='note-on').length,5);
+  assert.equal(events.filter(e=>e.type==='note-off').length,5);
+  assert.ok(events.find(e=>e.type==='recording-note-decision'&&e.midi===55&&e.reason==='count-in'));
+  assert.ok(events.find(e=>e.type==='recording-note-decision'&&e.midi===72&&e.reason==='not a selected hit beat'));
+  assert.deepEqual(events.find(e=>e.type==='chord-captured').midi,[60,64,67]);
+  assert.ok(events.filter(e=>e.type==='recording-release').every(e=>e.pedalHeld));
+  assert.deepEqual(events.find(e=>e.type==='sustain'&&!e.down).sustainedMidi,[60,64,67]);
+  const end=events.at(-1);
+  assert.equal(end.outcome,'saved');
+  assert.deepEqual(end.savedSlots.map(({slot,bar,beat,midi})=>({slot,bar,beat,midi})),[{slot:1,bar:1,beat:1,midi:[60,64,67]}]);
+  assert.ok(end.savedSlots[0].voices.every(v=>v.durationBeats===3.42));
+
+  await x.round();
+  const combined=await readTimingDownload(x);
+  assert.ok(combined.events.some(e=>e.type==='recording-stop'));
+  assert.ok(combined.events.some(e=>e.type==='plan'));
+});
+
+test('Record chords does not log MIDI or a take unless Timing log is enabled', async t => {
+  const x=await setup(t,[]);
+  x.click('Open'); await x.midi(); x.set('Tempo','120');
+  x.click('RecordChords'); await calm();
+  strike(x,[60,64,67],3140);
+  x.at(3600); x.click('RecordChords');
+  assert.equal(x.id('TimingDownload').disabled,true);
+  assert.match(x.id('Feedback').textContent,/1 chord saved/);
+});

@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v46-restore-timing-and-slot-octaves";
+const CACHE_NAME = "piano-transposer-v47-chord-recording-timing-log";
 const ASSETS = [
   "./",
   "./index.html",
