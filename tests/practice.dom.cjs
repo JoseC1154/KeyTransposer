@@ -1532,3 +1532,12 @@ test('Measures adds rests after regular memory slots without repeating or rewrit
   x.at(13145); assert.equal(x.id('Stop').hidden,true);
   assert.equal(stored(x).bankChords[0].filter(Boolean).length,3);
 });
+
+test('Measures is grouped with Meter, Hit on and BPM, not transport', async t => {
+  const x=await setup(t);
+  const setupRow=x.id('Measures').closest('.kt-setup');
+  assert.ok(setupRow);
+  assert.deepEqual([...setupRow.querySelectorAll('input, select, button')].map(el=>el.id),
+    ['ktMeter','ktTarget','ktTempo','ktMeasures']);
+  assert.equal(x.id('Measures').closest('.kt-transport'),null);
+});

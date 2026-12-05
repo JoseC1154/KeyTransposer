@@ -73,6 +73,7 @@
               <option value="rotate">Rotate 1–4</option>
             </select></label>
             <div class="kt-tempo-control"><span id="ktTempoLabel">BPM</span><button id="ktTempo" class="ctrl mini" type="button" value="72" aria-label="Tap tempo, 72 BPM" aria-describedby="ktTempoLabel" aria-keyshortcuts="ArrowUp ArrowDown">Tap · 72</button></div>
+            <label class="kt-measure-control">Measures <input class="ctrl mini" type="number" id="ktMeasures" min="1" max="256" step="1" inputmode="numeric" placeholder="Auto" title="Measures per pass, not including count-in"></label>
           </div>
           <div class="kt-beats" role="group" aria-label="4 beats per bar">
             <span>1</span><span>2</span><span>3</span><span>4</span>
@@ -93,7 +94,6 @@
                 <option value="-5">Down 5 half steps</option><option value="-6">Down 6 half steps</option>
               </optgroup>
             </select>
-            <label class="kt-measure-control">Measures <input class="ctrl mini" type="number" id="ktMeasures" min="1" max="256" step="1" inputmode="numeric" placeholder="Auto" title="Measures per pass, not including count-in"></label>
             <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false">Loop</button>
             <button class="ctrl mini" id="ktReverse" type="button" aria-pressed="false" aria-label="Reverse chord order" title="Switch chord order">1 → 12</button>
             <button class="ctrl mini accent" id="ktStart" type="button" aria-keyshortcuts="Space" title="Start (Space)">Start</button>

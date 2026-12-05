@@ -85,7 +85,7 @@ body.kt-practicing:not(.kt-running-round) #memoryGrid:not(.is-editing) .memBtn.f
 
 .kt-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .kt-dialog-head h2 { margin: 0; font-size: 1.2rem; }
-.kt-setup { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; }
+.kt-setup { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(4.4rem, auto); gap: 10px; }
 .kt-setup label, .kt-tempo-control, .kt-midi-controls label { display: grid; gap: 4px; min-width: 0; font-size: .78rem; color: var(--kt-muted); }
 #ktMidiDialog button { min-height: 42px; }
 #ktPort, #ktSize { min-height: 40px; max-width: 100%; color: var(--text); background: #202020; border-radius: 10px; }
@@ -139,7 +139,7 @@ body.kt-practicing #piano .key.kt-player .noteLabel { color: #16211d; }
 .kt-midi-controls .kt-sound-switch { display: flex; align-items: center; align-self: center; gap: 6px; min-height: 40px; }
 .key.kt-midi-held.white, .key.kt-midi-held.black { background: #54debc; color: #092019; }
 @media (max-width: 520px) {
-  .kt-setup { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; }
+  .kt-setup { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto minmax(3.7rem, auto); gap: 6px; }
   .kt-slot-label { grid-column: 1 / -1; }
   #commandDeck #ktPractice .ctrl { padding-inline: 4px; }
 
@@ -170,5 +170,7 @@ body.kt-practicing #piano .key.kt-player .noteLabel { color: #16211d; }
 #ktRecordChords[aria-pressed="true"] { border-color: #f97481; color: #ffadb5; }
 #memoryGrid .memBtn[data-kt-playing="captured"] { --kt-slot-glow: #f97481; }
 
-.kt-measure-control { display:inline-flex; gap:5px; align-items:center; color:var(--kt-muted); font-size:.78rem; }
-.kt-measure-control input { width:4.5rem; min-width:0; text-align:center; }
+.kt-measure-control input { width:100%; min-width:0; text-align:center; box-sizing:border-box; }
+@media (max-width: 360px) {
+  .kt-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
