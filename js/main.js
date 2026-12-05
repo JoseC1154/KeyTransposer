@@ -1400,11 +1400,12 @@ function updateSelectionUI() {
   const practice = window.KTPractice;
   const showEditor = !practice?.hideEditorSelection();
   const showLive = !practice?.hideLiveHighlights();
+  const memoryNotes = activeBankPc === currentScalePc ? getSlot(currentScalePc, activeSlot)?.midis : null;
   for (const k of keys) {
     const midi = Number(k.dataset.midi);
     k.classList.toggle("selected", showEditor && selectedMidis.has(midi));
     k.classList.toggle("kt-midi-held", showLive && (practice?.isHeld(midi) ?? false));
-    window.KTPractice?.paintKey(k, midi);
+    practice?.paintKey(k, midi, memoryNotes);
   }
 }
 

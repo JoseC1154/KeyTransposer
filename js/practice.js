@@ -112,7 +112,7 @@
   const statusText = { on: "On time", wrong: "Wrong chord", miss: "Missed" };
   let audio, audioNodes = new Set(), active = null, runId = 0, frame = 0, launchPending = false;
   let held = new Map(), attempt = null, flushTimer = 0;
-  const pedalDown = new Set(), sustained = new Map(), heldAttacks = new Map();
+  const pedalDown = new Set(), sustained = new Map(), heldAttacks = new Map(), wrongHeld = new Set();
   const sustainFadeMs = 2400;
   const liveVoices = new Map();
   const pianoSwitch = $("PianoSound");
@@ -355,6 +355,8 @@
   const autoTransposeOn = () => $("AutoTranspose").getAttribute("aria-pressed") === "true";
   const heldNotes = () => [...new Set(held.values())];
   const midiHeld = n => heldNotes().includes(n);
+  // A note can belong to the chord in any octave; the existing scorer still grades voicing and timing.
+  const outsideChord = (n, chord) => !!chord?.length && !chord.some(key => (n - key) % 12 === 0);
   window.KTPractice = {
     isHeld: midiHeld,
     isOpen: open,
@@ -382,10 +384,19 @@
       }
       return true;
     },
-    paintKey(key, n) {
-      let releasedAt = -Infinity;
-      if (!midiHeld(n)) {
-        for (const tail of sustained.values()) if (tail.note === n) releasedAt = Math.max(releasedAt, tail.time);
+    paintKey(key, n, memoryNotes) {
+      const isHeld = midiHeld(n);
+      const isPick = open() && !!playingPicks()?.has(n);
+      const isTouch = open() && performance.now() < touchUntil && touchNotes.includes(n);
+      const guided = roundMode === "practice";
+      const idle = !roundMode;
+      const wrong = (guided && isHeld && [...wrongHeld].some(key => held.get(key) === n))
+        || (guided && (isPick || isTouch) && outsideChord(n, guideNotes))
+        || (idle && (isHeld || isPick || isTouch) && outsideChord(n, memoryNotes));
+      let releasedAt = -Infinity, wrongTail = false;
+      if (!isHeld) for (const tail of sustained.values()) if (tail.note === n && tail.time >= releasedAt) {
+        releasedAt = tail.time;
+        wrongTail = guided ? tail.wrong : idle && outsideChord(n, memoryNotes);
       }
       const elapsed = performance.now() - releasedAt;
       const showTail = roundMode !== "demo" && Number.isFinite(releasedAt);
@@ -394,11 +405,13 @@
         key.dataset.ktRelease = String(releasedAt);
       }
       if (!showTail) delete key.dataset.ktRelease;
+      key.classList.toggle("kt-wrong", wrong);
+      key.classList.toggle("kt-wrong-tail", showTail && wrongTail);
       key.classList.toggle("kt-midi-sustain", showTail);
-      key.classList.toggle("kt-pick", open() && !!playingPicks()?.has(n));
+      key.classList.toggle("kt-pick", isPick);
       key.classList.toggle("kt-example", open() && demoNotes.includes(n));
       key.classList.toggle("kt-guide", roundMode === "practice" && !!guideNotes?.includes(n));
-      key.classList.toggle("kt-player", open() && performance.now() < touchUntil && touchNotes.includes(n));
+      key.classList.toggle("kt-player", isTouch);
     },
   };
 
@@ -595,6 +608,7 @@
     api.previewMemorySlots?.();
     if (wasTransposing) { displayed = -1; displaySlot(0); }
     setRoundMode(null);
+    wrongHeld.clear();
     for (const button of lockedControls) button.disabled = false;
     lockedControls.clear();
     stopSound();
@@ -1068,7 +1082,7 @@
       const channel = Number(msg.key.split(":")[0]);
       const wasHeld = held.has(msg.key);
       if (wasHeld && pedalDown.has(channel)) {
-        sustained.set(msg.key, { note: msg.note, channel, time: performance.now(), attack: heldAttacks.get(msg.key) });
+        sustained.set(msg.key, { note: msg.note, channel, time: performance.now(), attack: heldAttacks.get(msg.key), wrong: wrongHeld.has(msg.key) });
         releaseLiveVoice(msg.key, sustainFadeMs / 1000);
       } else if (wasHeld) releaseLiveVoice(msg.key, .13);
       const releasedAttack = heldAttacks.get(msg.key);
@@ -1083,6 +1097,7 @@
       const incompleteHold = active?.holding;
       finishHold(clock);
       held.delete(msg.key);
+      wrongHeld.delete(msg.key);
       heldAttacks.delete(msg.key);
       if (incompleteHold && active.holding === incompleteHold && incompleteHold.attacks.has(releasedAttack)) {
         failHold(incompleteHold.scored.target, incompleteHold.notes, incompleteHold.first, incompleteHold.last);
@@ -1103,6 +1118,7 @@
     }
     sustained.delete(msg.key);
     held.set(msg.key, msg.note);
+    if (practiceRunning() && outsideChord(msg.note, pendingTarget()?.notes)) wrongHeld.add(msg.key);
     const attack = Symbol();
     heldAttacks.set(msg.key, attack);
     startLiveVoice(msg.key, msg.note, velocity);
@@ -1348,7 +1364,7 @@
     }
     port = null;
     stopLiveVoices();
-    held.clear(); heldAttacks.clear(); clearSustain(); resetAttempt(); syncHeld();
+    held.clear(); heldAttacks.clear(); wrongHeld.clear(); clearSustain(); resetAttempt(); syncHeld();
   }
   function refreshPorts() {
     if (!access) return;
@@ -1556,6 +1572,6 @@
     if (active || launchPending) stop("Paused when you left the tab");
     else stopSound();
     stopLiveVoices();
-    held.clear(); heldAttacks.clear(); clearSustain(); resetAttempt(); syncHeld();
+    held.clear(); heldAttacks.clear(); wrongHeld.clear(); clearSustain(); resetAttempt(); syncHeld();
   });
 })();

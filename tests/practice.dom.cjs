@@ -1638,3 +1638,47 @@ test('Canceling a recording discards provisional slots and leaves saved chords u
   assert.equal(x.d.querySelectorAll('#memoryGrid .memBtn').length,12);
   assert.equal(stored(x).bankChords[0].length,12);
 });
+
+test('A loaded memory chord marks only out-of-chord live notes red, including a pedal tail', async t => {
+  const x=await setup(t);
+  const key=n=>x.piano.querySelector('[data-midi="'+n+'"]');
+  await x.midi();
+  x.send(0x90,63,90);
+  assert.equal(key(63).classList.contains('kt-wrong'),false);
+  x.d.querySelector('#memoryGrid [data-slot="0"]').click(); // C, E, G
+  assert.equal(key(63).classList.contains('kt-wrong'),true);
+  x.send(0x90,60,90); x.send(0x90,72,90);
+  assert.equal(key(60).classList.contains('kt-wrong'),false);
+  assert.equal(key(72).classList.contains('kt-wrong'),false);
+  x.send(0xb0,64,127); x.send(0x80,63,0);
+  assert.equal(key(63).classList.contains('kt-wrong'),false);
+  assert.equal(key(63).classList.contains('kt-wrong-tail'),true);
+  x.send(0xb0,64,0);
+  assert.equal(key(63).classList.contains('kt-wrong-tail'),false);
+});
+test('Practice marks wrong MIDI and touch notes against the guide, not the previously selected slot', async t => {
+  const x=await setup(t);
+  const key=n=>x.piano.querySelector('[data-midi="'+n+'"]');
+  x.d.querySelector('#memoryGrid [data-slot="3"]').click(); // G, B, D
+  x.click('Open'); await x.midi(); await x.round('1'); // Starts on C, E, G
+  x.at(3140);
+  x.tap(63); assert.equal(key(63).classList.contains('kt-wrong'),true);
+  x.tap(63); assert.equal(key(63).classList.contains('kt-wrong'),false);
+  x.send(0x90,59,90); assert.equal(key(59).classList.contains('kt-wrong'),true);
+  x.send(0x90,60,90); assert.equal(key(60).classList.contains('kt-wrong'),false);
+  x.click('Stop');
+  assert.equal(key(59).classList.contains('kt-wrong'),false); // Back to loaded G chord.
+});
+test('A correct held note does not turn red when Practice advances to a different chord', async t => {
+  const x=await setup(t);
+  const key=n=>x.piano.querySelector('[data-midi="'+n+'"]');
+  x.click('Open'); await x.midi(); await x.round('1');
+  x.at(3140);
+  x.send(0x90,60,90); x.send(0x90,64,90); x.send(0x90,67,90);
+  await new Promise(resolve=>setTimeout(resolve,460));
+  assert.match(x.id('Chord').textContent,/Slot 4/);
+  assert.equal(key(60).classList.contains('kt-wrong'),false);
+  x.at(5140);
+  x.send(0x90,72,90);
+  assert.equal(key(72).classList.contains('kt-wrong'),true);
+});

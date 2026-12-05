@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v40-expandable-chord-memory";
+const CACHE_NAME = "piano-transposer-v41-wrong-chord-key-highlights";
 const ASSETS = [
   "./",
   "./index.html",

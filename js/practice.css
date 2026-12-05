@@ -173,3 +173,9 @@ body.kt-practicing #piano .key.kt-player .noteLabel { color: #16211d; }
 @media (max-width: 360px) {
   .kt-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+body #piano .key.kt-wrong[data-midi] {
+  background: #ff625f; color: #201111; box-shadow: inset 0 0 0 2px #ab2828;
+}
+body #piano .key.kt-wrong[data-midi] .noteLabel { color: #201111; opacity: 1; transform: none; }
+.key.kt-midi-sustain.kt-wrong-tail:not(.kt-example):not(.kt-player)::after { background-color: #ff625f; }
