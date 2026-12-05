@@ -81,7 +81,7 @@
           <div class="kt-transport">
             <button class="ctrl mini" id="ktClick" type="button" aria-pressed="false" title="Turn the metronome on or off">Metronome</button>
             <button class="ctrl mini" id="ktDemo" type="button" title="Hear and see an example of the progression">Example</button>
-            <button class="ctrl mini" id="ktAutoTranspose" type="button" aria-pressed="false" title="Change key after a successful practice pass">Auto Transpose</button>
+            <button class="ctrl mini" id="ktAutoTranspose" type="button" aria-pressed="false" title="Change key after each Example pass or each successful Practice pass">Auto Transpose</button>
             <select class="ctrl mini" id="ktTransposeStep" aria-label="Auto Transpose interval" title="Choose how far to move up or down each pass">
               <optgroup label="Up">
                 <option value="1">Up 1 half step</option><option value="2">Up 2 half steps</option>
@@ -94,12 +94,12 @@
                 <option value="-5">Down 5 half steps</option><option value="-6">Down 6 half steps</option>
               </optgroup>
             </select>
-            <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false" title="Repeat Practice until you stop it">Loop</button>
+            <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false" title="Repeat Example or Practice until you stop it">Loop</button>
             <button class="ctrl mini" id="ktReverse" type="button" aria-pressed="false" aria-label="Reverse chord order" title="Switch between forward and reverse slot order">1 → 12</button>
             <button class="ctrl mini accent" id="ktStart" type="button" aria-keyshortcuts="Space" title="Play the exact keys shown (Space to start)">Start</button>
             <button class="ctrl mini" id="ktRecordChords" type="button" aria-pressed="false" title="Record MIDI chords on the selected beats">Record chords</button>
             <button class="ctrl mini" id="ktRecordedTiming" type="button" aria-pressed="false" hidden title="Use the last take’s beats and rests">Recorded timing</button>
-            <button class="ctrl mini" id="ktStop" type="button" aria-keyshortcuts="Space" hidden title="Stop Practice (Space)">Stop</button>
+            <button class="ctrl mini" id="ktStop" type="button" aria-keyshortcuts="Space" hidden title="Stop playback or Practice (Space)">Stop</button>
             <button class="ctrl mini" id="ktPlay" type="button" disabled title="Play the selected notes on the on-screen piano">Play selected</button>
           </div>
           <div class="kt-feedback" id="ktFeedback" role="status"></div>

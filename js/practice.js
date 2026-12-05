@@ -1171,8 +1171,8 @@
       frame = requestAnimationFrame(tick);
       return;
     }
-    if (active.loop && active.plan.waitForEnd && now >= active.plan.end
-      && active.plan.targets.every(t => t.result)) advancePass(active);
+    if (active.loop && now >= active.plan.end &&
+      (active.demo || (active.plan.waitForEnd && active.plan.targets.every(t => t.result)))) advancePass(active);
     const { plan, demo } = active;
     const index = Math.floor((now - plan.start) / plan.step);
     const bar = Math.floor(index / plan.count) - 1;
@@ -1247,8 +1247,17 @@
       if (reverseOrder) ordered.reverse();
       plan.targets = take.events.map((event, i) => {
         const barStart = start + (event.bar + 1) * plan.count * plan.step;
-        return {...ordered[i], barIndex: plan.chords.indexOf(ordered[i]), recordedBar: event.bar,
-          beat: event.beat, time: barStart + (event.beat - 1) * plan.step, result: null, voices: playedEvents[i].voices,
+        const chord = ordered[i], played = playedEvents[i];
+        const original = played.notes.split(",").map(Number);
+        // Move recorded MIDI note lengths and rolls with their notes, including when reversed.
+        const voices = played.voices?.flatMap(([note, delay, length]) => {
+          const expected = n => Number.isInteger(n) && (n - note - offset) % 12 === 0;
+          const indexed = chord.notes[original.indexOf(note)];
+          const shifted = expected(indexed) ? indexed : chord.notes.find(expected);
+          return shifted == null ? [] : [[shifted, delay, length]];
+        });
+        return {...chord, barIndex: plan.chords.indexOf(chord), recordedBar: event.bar,
+          beat: event.beat, time: barStart + (event.beat - 1) * plan.step, result: null, voices,
           releaseAt: plan.rhythm?.through ? barStart + plan.rhythm.through * plan.step : null};
       });
       // A recorded rest isn't extra time to play the preceding chord.
@@ -1272,7 +1281,20 @@
   }
   function queuePassClicks(plan, audioStart, first = 0) {
     const total = (plan.bars + 1) * plan.count;
-    for (let i = first; i < total; i++) scheduleClick(plan, i, audioStart + i * plan.step / 1000);
+    for (let i = first; i < total; i++) {
+      const when = audioStart + i * plan.step / 1000;
+      if (when >= audio.currentTime) scheduleClick(plan, i, when);
+    }
+  }
+  function queueExample(plan, audioStart) {
+    const notes = plan.targets.flatMap(t => exampleNotes(plan, t));
+    for (const voice of notes) {
+      const when = audioStart + (voice.start - plan.start) / 1000;
+      if (when < audio.currentTime) continue; // Never bunch missed notes after a stalled frame.
+      tone(440 * 2 ** ((voice.note - 69) / 12), when, (voice.end - voice.start) / 1000,
+        .21 / voice.target.notes.length, "triangle", voice.held);
+    }
+    return notes;
   }
   function queueFollowingPass(session) {
     const {plan, audioStart, bpm, beat, meter, autoStep} = session;
@@ -1281,11 +1303,12 @@
     const nextAudio = audioStart + duration / 1000;
     queuePassClicks(next, nextAudio, next.count); // No extra count-in between successful passes.
     session.following = {plan:next, audioStart:nextAudio};
+    if (session.demo) session.following.example = queueExample(next, nextAudio);
   }
   function advancePass(session) {
     Object.assign(session, session.following);
     session.go = true;
-    if (session.plan.waitForEnd) renderResults(session.plan);
+    if (!session.demo && session.plan.waitForEnd) renderResults(session.plan);
     displayed = -1;
     const offset = session.plan.offset;
     const amount = Math.abs(offset);
@@ -1307,22 +1330,17 @@
     const { audioStart, start } = clocks(cueLead || undefined);
     const bpm = practiceTempo(), beat = hitMode(), meter = $("Meter").value;
     passMeasures(selectedTake(), true);
-    const autoStep = !demo && autoTransposeOn() ? clamp(Number($("TransposeStep").value) || 1, -6, 6) : 0;
+    const autoStep = autoTransposeOn() ? clamp(Number($("TransposeStep").value) || 1, -6, 6) : 0;
     const offset = kind && autoStep ? active?.plan.offset ?? 0 : 0;
-    const loop = !demo && (autoStep !== 0 || $("Loop").getAttribute("aria-pressed") === "true");
+    const loop = autoStep !== 0 || $("Loop").getAttribute("aria-pressed") === "true";
     const plan = buildPass(start, bpm, beat, meter, loop, autoStep, offset);
     active = { demo, loop, autoStep, plan, audioStart, bpm, beat, meter, go: false, roundPicks: demo ? null : new Set() };
     displayed = -1;
     tracePlan(kind ? "retry: " + kind : "start");
     renderResults(demo ? null : plan);
     queuePassClicks(plan, audioStart);
+    if (demo) active.example = queueExample(plan, audioStart);
     if (loop) queueFollowingPass(active);
-    if (demo) {
-      active.example = plan.targets.flatMap(t => exampleNotes(plan, t));
-      for (const voice of active.example) tone(440 * 2 ** ((voice.note - 69) / 12),
-        audioStart + (voice.start - start) / 1000, (voice.end - voice.start) / 1000,
-        .21 / voice.target.notes.length, "triangle", voice.held);
-    }
     feedback(reason ? reason + " · Count in again" : "Count in · 1 bar", kind);
     tick();
   }
@@ -1532,7 +1550,7 @@
     if (target?.isContentEditable || target?.closest?.("input:not([type='checkbox']):not([type='radio']), textarea, select, [role='textbox']")) return;
     // Keep native Space activation for keyboard-focused controls other than the transport.
     if (target?.closest?.("button:focus-visible:not(#ktStart):not(#ktStop):not(#ktOpen):not(#ktRecordChords[aria-pressed='true']), summary:focus-visible, input:focus-visible, [role='button']:focus-visible")) return;
-    const running = ["practice", "record"].includes(roundMode) && (active || launchPending);
+    const running = ["practice", "demo", "record"].includes(roundMode) && (active || launchPending);
     if (!running && (active || launchPending || $("Start").disabled)) return;
     event.preventDefault();
     if (event.repeat) return;

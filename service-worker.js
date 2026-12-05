@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v44-practice-exact-octave";
+const CACHE_NAME = "piano-transposer-v45-loop-and-transpose-example";
 const ASSETS = [
   "./",
   "./index.html",

@@ -958,13 +958,15 @@ test('Loop repeats only included slots with uninterrupted, non-duplicated clicks
   assert.equal(x.id('Stop').hidden,true);
   assert.ok(x.played.every(o=>o.end===0));
 });
-test('Loop keeps Example finite and restarts a failed Practice pass with count-in', async t => {
+test('Loop repeats Example and still restarts a failed Practice pass with count-in', async t => {
   const x=await setup(t,[slots[0]]);
   x.click('Open'); x.click('Loop'); x.set('Tempo','120');
   x.click('Demo'); await calm();
-  assert.equal(x.played.length,11);
+  assert.equal(x.played.length,18);
   x.at(5200);
-  assert.equal(x.id('Stop').hidden,true);
+  assert.equal(x.id('Stop').hidden,false);
+  assert.equal(x.piano.querySelectorAll('.kt-example').length,3);
+  x.click('Stop');
   await x.midi(); await x.round();
   x.at(7340);
   x.send(0x90,61,80); x.send(0x80,61,64);
@@ -1744,4 +1746,42 @@ test('Practice marks an octave-up chord red and does not advance the guide', asy
   assert.match(x.id('Feedback').textContent,/Wrong chord/);
   assert.match(x.id('Chord').textContent,/Slot 1/);
   assert.deepEqual(keys('kt-guide'),[60,64,67]);
+});
+
+test('Example loops with no second count-in and Stop cancels queued passes', async t => {
+  const x=await setup(t,[slots[0]]);
+  x.click('Open'); x.set('Tempo','120'); x.click('Loop'); x.click('Demo'); await calm();
+  const pitches=()=>x.played.filter(o=>o.frequency.value<500);
+  const clicks=()=>x.played.filter(o=>o.frequency.value>=900).map(o=>Math.round(o.at*1000));
+  assert.deepEqual(pitches().filter((_,i)=>i%3===0).map(n=>Math.round(n.at*1000)),[5140,7140]);
+  x.at(5141);
+  assert.deepEqual(pitches().filter((_,i)=>i%3===0).map(n=>Math.round(n.at*1000)),[5140,7140,9140]);
+  assert.ok(clicks().slice(1).every((v,i)=>v-clicks()[i]===500));
+  assert.equal(x.id('Stop').hidden,false);
+  x.d.body.dispatchEvent(new x.w.KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true,cancelable:true}));
+  assert.equal(x.id('Stop').hidden,true);
+  assert.ok(x.played.every(o=>o.end===0));
+});
+
+test('Example with Loop and Auto Transpose steps through new keys and keeps recorded rests and note lengths', async t => {
+  const recordedTakes={0:{meter:'4/4',hit:'1',bars:2,events:[
+    {slot:1,bar:0,beat:1,notes:'60,64,67',voices:[[60,0,3.4],[64,.02,3.38],[67,.04,3.36]]}
+  ]}};
+  const x=await setup(t,[slots[0]],{recordedTakes});
+  const saved=stored(x);
+  x.click('Open'); x.set('Tempo','120'); x.click('RecordedTiming');
+  x.click('Loop'); x.click('AutoTranspose'); x.set('TransposeStep','-2');
+  x.click('Demo'); await calm();
+  const n=o=>Math.round(69+12*Math.log2(o.frequency.value/440));
+  const pitched=()=>x.played.filter(o=>o.frequency.value<500);
+  assert.deepEqual(pitched().map(n),[60,64,67,58,62,65]);
+  x.at(5500); assert.equal(x.piano.querySelectorAll('.kt-example').length,0);
+  x.at(7180);
+  assert.match(x.id('Feedback').textContent,/New key/);
+  assert.deepEqual([...x.piano.querySelectorAll('.kt-example')].map(k=>Number(k.dataset.midi)).sort((a,b)=>a-b),[58,62,65]);
+  assert.deepEqual(pitched().map(n),[60,64,67,58,62,65,56,60,63]);
+  assert.ok(Math.abs(pitched()[3].at-pitched()[0].at-4)<.001);
+  assert.ok(Math.abs((pitched()[3].end-pitched()[3].at)-1.71)<.001);
+  assert.deepEqual(stored(x),saved);
+  x.click('Stop');
 });
