@@ -1541,3 +1541,37 @@ test('Measures is grouped with Meter, Hit on and BPM, not transport', async t =>
     ['ktMeter','ktTarget','ktTempo','ktMeasures']);
   assert.equal(x.id('Measures').closest('.kt-transport'),null);
 });
+
+test('Recorded Example follows individual releases and pedal-up across a measure boundary', async t => {
+  const x=await setup(t,[]);
+  x.click('Open'); await x.midi(); x.set('Tempo','120');
+  x.click('RecordChords'); await calm();
+  x.at(3140); x.send(0x90,60,90,3140); x.send(0x90,64,90,3150); x.send(0x90,67,90,3160);
+  x.at(3220); x.send(0x80,60,0);
+  x.at(3270); x.send(0xb0,64,127);
+  x.at(3320); x.send(0x80,64,0); x.send(0x80,67,0);
+  x.at(5600); x.send(0xb0,64,0);
+  x.at(5900); x.click('RecordChords');
+  assert.deepEqual(stored(x).recordedTakes[0].events[0].voices,[[60,0,.16],[64,.02,4.9],[67,.04,4.88]]);
+  const before=x.played.length;
+  x.click('Demo'); await calm();
+  const voices=x.played.slice(before).filter(n=>n.frequency.value<400);
+  assert.equal(voices.length,3);
+  assert.ok(Math.abs((voices[0].end-voices[0].at)-.09)<.001);
+  assert.ok(Math.abs((voices[1].end-voices[1].at)-2.46)<.001);
+  assert.ok(Math.abs(voices[1].end-voices[2].end)<.001);
+  const keys=()=>[...x.piano.querySelectorAll('.kt-example')].map(k=>Number(k.dataset.midi)).sort((a,b)=>a-b);
+  x.at(8070); assert.deepEqual(keys(),[60,64,67]);
+  x.at(8150); assert.deepEqual(keys(),[64,67]);
+  x.at(10200); assert.deepEqual(keys(),[64,67]);
+  x.at(10505); assert.deepEqual(keys(),[]);
+});
+test('Measures uses the same select control as Meter and Hit on, with Auto and valid lengths', async t => {
+  const x=await setup(t);
+  x.click('Open');
+  assert.equal(x.id('Measures').tagName,x.id('Meter').tagName);
+  assert.equal(x.id('Measures').className,x.id('Target').className);
+  assert.equal(x.id('Measures').options[0].textContent,'Auto');
+  assert.equal(x.id('Measures').options[2].disabled,true);
+  assert.equal(x.id('Measures').options[3].disabled,false);
+});

@@ -182,13 +182,17 @@
     pedalDown.clear();
     sustained.clear();
   }
-  function processPedal(data) {
+  function processPedal(data, clock) {
     if (data?.length !== 3 || (data[0] & 240) !== 176 || data[1] !== 64) return;
     if (document.hidden) return;
     const channel = data[0] & 15;
     if (data[2] >= 64) pedalDown.add(channel);
     else {
       pedalDown.delete(channel);
+      if (active?.take) for (const [key, voice] of active.pedalVoices) if (voice.channel === channel) {
+        voice.end = clock;
+        active.pedalVoices.delete(key);
+      }
       for (const [id, entry] of sustained) if (entry.channel === channel) {
         releaseLiveVoice(id, .10);
         sustained.delete(id);
@@ -630,8 +634,10 @@
   }
   function passMeasures(take, normalize = false) {
     const input = $("Measures"), {min, natural} = measureBounds(take);
-    if (normalize) input.min = min;
-    const raw = input.valueAsNumber;
+    if (normalize) for (const option of input.options) {
+      option.disabled = !!option.value && Number(option.value) < min;
+    }
+    const raw = input.value ? Number(input.value) : NaN;
     if (!Number.isFinite(raw)) return natural;
     const count = clamp(Math.round(raw), min, MAX_TAKE_BARS);
     if (normalize) input.value = count;
@@ -825,7 +831,7 @@
     if (!batch || session.take.events.length >= session.empty.length) return;
     const {bar, beat, notes} = batch;
     const slot = session.empty[session.take.events.length];
-    session.take.events.push({slot, bar, beat, notes: uniqueNotes([...notes])});
+    session.take.events.push({slot, bar, beat, notes: uniqueNotes([...notes]), first: batch.first, voices: [...batch.voices.values()]});
     session.lastPosition = batch.countIndex;
     session.glowUntil = performance.now() + 420;
     paintPlayingSlot(slot, "captured");
@@ -833,18 +839,27 @@
       ? "Slots full · press Stop to save"
       : "Captured Slot " + slot + " · Bar " + (bar + 1), "on");
   }
-  function collectChord(session, note, clock) {
+  function collectChord(session, msg, clock, attack) {
+    const {note, key} = msg;
+    const addVoice = batch => {
+      if (batch.voices.has(note)) return;
+      const voice = {note, start: clock, end: null, channel: Number(key.split(":")[0])};
+      batch.notes.add(note);
+      batch.voices.set(note, voice);
+      session.keyVoices.set(attack, voice);
+    };
     if (note < 21 || note > 108 || session.take.events.length >= session.empty.length) return;
     const pos = capturePosition(session.plan, session.take.hit, clock);
     if (session.batch && clock >= session.batch.first && clock <= session.batch.until
       && (!pos || pos.countIndex <= session.batch.countIndex)) {
-      session.batch.notes.add(note);
+      addVoice(session.batch);
       return;
     }
     if (!pos || pos.countIndex <= (session.batch?.countIndex ?? session.lastPosition)) return;
     flushCapturedChord(session);
     if (session.take.events.length >= session.empty.length) return;
-    session.batch = {...pos, first: clock, until: clock + Math.min(200, session.plan.step * .43), notes: new Set([note])};
+    session.batch = {...pos, first: clock, until: clock + Math.min(200, session.plan.step * .43), notes: new Set(), voices: new Map()};
+    addVoice(session.batch);
   }
   function tickRecording(session, now) {
     const {plan, take} = session;
@@ -868,12 +883,17 @@
     if (!session?.take) return stop("Stopped");
     flushCapturedChord(session);
     const {take, plan, bank} = session;
-    const last = take.events.at(-1);
+    const last = take.events.at(-1), stoppedAt = performance.now();
     const bars = Math.min(MAX_TAKE_BARS, Math.max((last?.bar ?? 0) + 1,
-      Math.floor((performance.now() - plan.start) / (plan.count * plan.step))));
+      Math.floor((stoppedAt - plan.start) / (plan.count * plan.step))));
     stop();
     if (!last) return feedback("No chords captured");
-    if (!api.saveRecordedTake(bank, {...take, bars})) return feedback("Could not save · existing slots unchanged");
+    const events = take.events.map(({first, voices, ...event}) => ({...event, voices: voices.map(v => [
+      v.note,
+      Math.round(Math.max(0, (v.start - first) / plan.step) * 10000) / 10000,
+      Math.round(clamp(((v.end ?? stoppedAt) - v.start) / plan.step, .02, bars * plan.count) * 10000) / 10000,
+    ])}));
+    if (!api.saveRecordedTake(bank, {...take, bars, events})) return feedback("Could not save · existing slots unchanged");
     useRecordedTiming(api.recordedTake());
     feedback(take.events.length + (take.events.length === 1 ? " chord" : " chords") + " saved · " + bars + (bars === 1 ? " bar" : " bars"), "on");
   }
@@ -900,7 +920,7 @@
       const meter = $("Meter").value, hit = hitMode(), bpm = practiceTempo();
       const { audioStart, start } = clocks();
       const plan = makePlan(start, bpm, hit, 1, meter);
-      active = { take: {meter, hit, events: []}, plan, audioStart, nextClick: 0, empty, bank, batch: null, lastPosition: -1, glowUntil: 0 };
+      active = { take: {meter, hit, events: []}, plan, audioStart, nextClick: 0, empty, bank, batch: null, lastPosition: -1, glowUntil: 0, keyVoices: new Map(), pedalVoices: new Map() };
       renderResults();
       feedback("Count in · 1 bar");
       tick();
@@ -912,6 +932,15 @@
   }
   function soundChord(notes, when, length, sustain = false) {
     for (const n of notes) tone(440 * 2 ** ((n - 69) / 12), when, length, .21 / notes.length, "triangle", sustain);
+  }
+  function exampleNotes(plan, target) {
+    if (target.voices?.length) return target.voices.flatMap(([note, delay, length]) => {
+      const start = target.time + delay * plan.step;
+      const end = Math.min(plan.end, start + Math.max(35, length * plan.step));
+      return end - start >= 12 ? [{note, start, end, held:true, target}] : [];
+    });
+    const end = target.releaseAt ?? target.time + Math.min(460, plan.step * .72);
+    return target.notes.map(note => ({note, start: target.time, end, held: target.releaseAt != null, target}));
   }
   function updatePracticeGuide(plan) {
     const next = plan.targets.findIndex(t => !t.result);
@@ -1038,6 +1067,14 @@
         releaseLiveVoice(msg.key, sustainFadeMs / 1000);
       } else if (wasHeld) releaseLiveVoice(msg.key, .13);
       const releasedAttack = heldAttacks.get(msg.key);
+      if (active?.take) {
+        const voice = active.keyVoices.get(releasedAttack);
+        if (voice) {
+          active.keyVoices.delete(releasedAttack);
+          if (pedalDown.has(channel)) active.pedalVoices.set(msg.key, voice);
+          else voice.end = clock;
+        }
+      }
       const incompleteHold = active?.holding;
       finishHold(clock);
       held.delete(msg.key);
@@ -1065,7 +1102,12 @@
     heldAttacks.set(msg.key, attack);
     startLiveVoice(msg.key, msg.note, velocity);
     syncHeld();
-    if (active?.take) { collectChord(active, msg.note, clock); return; }
+    if (active?.take) {
+      const prior = active.pedalVoices.get(msg.key);
+      if (prior) { prior.end = clock; active.pedalVoices.delete(msg.key); }
+      collectChord(active, msg, clock, attack);
+      return;
+    }
     if (!practiceRunning()) return;
     finishHold(clock);
     if (active.holding) {
@@ -1149,16 +1191,18 @@
       active.go = true;
       if (demo || lastFeedback.includes("Count in")) feedback(demo ? "Example playing" : "Your turn");
     }
-    const showingDemo = demo && state && bar >= 0 && bar < plan.bars && now >= state.time
-      && now < (state.releaseAt ?? state.time + Math.min(460, plan.step * .72));
-    const highlighted = showingDemo ? state.notes : [];
-    if (demoNotes !== highlighted && (demoNotes.length || highlighted.length)) {
+    const sounding = demo && bar >= 0 && bar < plan.bars
+      ? active.example.filter(n => now >= n.start && now < n.end) : [];
+    const audibleTarget = sounding.at(-1)?.target;
+    const showingDemo = !!audibleTarget;
+    const highlighted = demo ? uniqueNotes(sounding.map(n => n.note)) : [];
+    if (demoNotes.length !== highlighted.length || demoNotes.some((n,i) => n !== highlighted[i])) {
       demoNotes = highlighted;
       paintKeys();
     }
     const lit = now < glowUntil;
-    paintPlayingSlot(demo ? (showingDemo ? state.slot : -1) : lit ? glowSlot : -1, demo ? "example" : "played");
-    renderBeats(state ? state.beat - 1 : -1, pulse, showingDemo, lit ? glowBeat : -1);
+    paintPlayingSlot(demo ? audibleTarget?.slot ?? -1 : lit ? glowSlot : -1, demo ? "example" : "played");
+    renderBeats((audibleTarget ?? state) ? (audibleTarget ?? state).beat - 1 : -1, pulse, showingDemo, lit ? glowBeat : -1);
     if (now >= plan.end && (demo || !state)) {
       const good = plan.targets.filter(t => t.result === "on").length;
       const label = plan.targets.every(t => t.timing === "on") ? " on time" : " correct";
@@ -1180,11 +1224,12 @@
     }) : sequence;
     if (take) {
       const ordered = take.events.map(e => plan.chords.find(c => c.slot === e.slot));
+      const playedEvents = reverseOrder ? take.events.slice().reverse() : take.events;
       if (reverseOrder) ordered.reverse();
       plan.targets = take.events.map((event, i) => {
         const barStart = start + (event.bar + 1) * plan.count * plan.step;
         return {...ordered[i], barIndex: plan.chords.indexOf(ordered[i]), recordedBar: event.bar,
-          beat: event.beat, time: barStart + (event.beat - 1) * plan.step, result: null,
+          beat: event.beat, time: barStart + (event.beat - 1) * plan.step, result: null, voices: playedEvents[i].voices,
           releaseAt: plan.rhythm?.through ? barStart + plan.rhythm.through * plan.step : null};
       });
       // A recorded rest isn't extra time to play the preceding chord.
@@ -1253,8 +1298,12 @@
     renderResults(demo ? null : plan);
     queuePassClicks(plan, audioStart);
     if (loop) queueFollowingPass(active);
-    if (demo) for (const t of plan.targets) soundChord(t.notes, audioStart + (t.time - start) / 1000,
-      t.releaseAt == null ? Math.min(.46, plan.step * .72 / 1000) : (t.releaseAt - t.time) / 1000, t.releaseAt != null);
+    if (demo) {
+      active.example = plan.targets.flatMap(t => exampleNotes(plan, t));
+      for (const voice of active.example) tone(440 * 2 ** ((voice.note - 69) / 12),
+        audioStart + (voice.start - start) / 1000, (voice.end - voice.start) / 1000,
+        .21 / voice.target.notes.length, "triangle", voice.held);
+    }
     feedback(reason ? reason + " · Count in again" : "Count in · 1 bar", kind);
     tick();
   }
@@ -1331,7 +1380,7 @@
           traceEvent("sustain", { channel: (event.data[0] & 15) + 1, down: event.data[2] >= 64,
             inputMs: relativeMs(clock), receivedMs: relativeMs(now) }, now);
         }
-        processPedal(event.data);
+        processPedal(event.data, clock);
       }
     };
     announceMidi("Opening: " + (next.name || "MIDI keyboard"));
@@ -1472,8 +1521,9 @@
     if (running) stopTransport();
     else launch(false);
   });
+  $("Measures").append(...Array.from({length: MAX_TAKE_BARS}, (_, i) => new Option(String(i + 1), String(i + 1))));
   $("Measures").addEventListener("change", () => {
-    const requested = $("Measures").valueAsNumber;
+    const requested = $("Measures").value ? Number($("Measures").value) : NaN;
     const count = passMeasures(selectedTake(), true);
     if (Number.isFinite(requested) && requested < count) feedback("At least " + count + " measures to keep every chord");
   });

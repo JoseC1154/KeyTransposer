@@ -170,7 +170,6 @@ body.kt-practicing #piano .key.kt-player .noteLabel { color: #16211d; }
 #ktRecordChords[aria-pressed="true"] { border-color: #f97481; color: #ffadb5; }
 #memoryGrid .memBtn[data-kt-playing="captured"] { --kt-slot-glow: #f97481; }
 
-.kt-measure-control input { width:100%; min-width:0; text-align:center; box-sizing:border-box; }
 @media (max-width: 360px) {
   .kt-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

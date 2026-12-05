@@ -316,7 +316,13 @@ function takesMatching(chords, takes) {
         && Number.isInteger(e.bar) && e.bar >= 0 && e.bar < take.bars
         && Number.isInteger(e.beat) && e.beat >= 1 && e.beat <= Number(take.meter[0])
         && (!i || (e.bar * 8 + e.beat > take.events[i-1].bar * 8 + take.events[i-1].beat))
-        && typeof e.notes === "string" && row[e.slot-1]?.midis.join(",") === e.notes);
+        && typeof e.notes === "string" && row[e.slot-1]?.midis.join(",") === e.notes
+        && (e.voices === undefined || (Array.isArray(e.voices)
+          && e.voices.length === row[e.slot-1].midis.length
+          && new Set(e.voices.map(v => v?.[0])).size === e.voices.length
+          && e.voices.every(v => Array.isArray(v) && v.length === 3 && row[e.slot-1].midis.includes(v[0])
+            && Number.isFinite(v[1]) && v[1] >= 0 && v[1] <= 1
+            && Number.isFinite(v[2]) && v[2] > 0 && v[2] <= take.bars * Number(take.meter[0])))));
   }));
 }
 
@@ -1431,13 +1437,13 @@ window.KTTransposer = {
     if (bank !== currentScalePc || !events.length) return false;
     const next = bankChords.map(row => row.slice());
     const timeline = [];
-    for (const {slot, bar, beat, notes} of events) {
+    for (const {slot, bar, beat, notes, voices} of events) {
       const i = slot - 1;
       if (!Number.isInteger(i) || i < 0 || i >= 12 || next[bank][i]) return false;
       const midis = [...new Set(notes)].sort((a,b) => a - b);
       if (!midis.length || midis.some(n => !Number.isInteger(n) || n < 21 || n > 108)) return false;
       next[bank][i] = {midis, name: detectChordNameFromMidis(midis) || ""};
-      timeline.push({slot, bar, beat, notes: midis.join(",")});
+      timeline.push({slot, bar, beat, notes: midis.join(","), ...(voices ? {voices} : {})});
     }
     const take = {meter, hit, bars, events: timeline};
     const nextTakes = takesMatching(next, {...recordedTakes, [bank]: take});

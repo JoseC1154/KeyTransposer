@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v38-measures-in-practice-setup";
+const CACHE_NAME = "piano-transposer-v39-measures-select-recorded-sustain";
 const ASSETS = [
   "./",
   "./index.html",
