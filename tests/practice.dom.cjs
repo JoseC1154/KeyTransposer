@@ -788,15 +788,15 @@ test('Practice uses the tapped tempo rather than default BPM', async t => {
   assert.equal(x.id('Tempo').disabled,false);
 });
 
-test('An octave-up chord advances the piano guide immediately without moving the scheduled beat', async t => {
+test('Playing the shown keys advances the guide immediately without changing the scheduled beat', async t => {
   const x=await setup(t);
   x.click('Open'); await x.midi(); await x.round('rotate');
   x.at(3140);
   const guide=()=>[...x.piano.querySelectorAll('.kt-guide')].map(k=>Number(k.dataset.midi)).sort((a,b)=>a-b);
   assert.deepEqual(guide(),slots[0].midis);
   x.send(0xb0,64,127);
-  for (const n of slots[0].midis) x.send(0x90,n+12,90);
-  for (const n of slots[0].midis) x.send(0x80,n+12,64);
+  for (const n of slots[0].midis) x.send(0x90,n,90);
+  for (const n of slots[0].midis) x.send(0x80,n,64);
   assert.equal(x.id('Feedback').textContent,'On time');
   assert.deepEqual(guide(),slots[1].midis);
   assert.match(x.id('Chord').textContent,/Slot 4 ·/);
@@ -855,10 +855,10 @@ test('Lightbox backdrops close, and clicking outside chord naming cancels that s
   assert.equal(JSON.parse(x.w.localStorage.getItem('pct_state_v1')).bankChords[0][2],null);
 });
 
-test('An octave-up descending roll scores even when each key is released before the next', async t => {
+test('A descending roll on the shown keys scores even when each key is released before the next', async t => {
   const x=await setup(t);
   x.click('Open'); await x.midi(); await x.round();
-  for (const [i,n] of [79,76,72].entries()) {
+  for (const [i,n] of [67,64,60].entries()) {
     x.at(3140+i*200); x.send(0x90,n,90); x.send(0x80,n,64);
     if (i<2) assert.match(x.id('Chord').textContent,/Slot 1 ·/);
   }
@@ -1731,4 +1731,17 @@ test('Chord Memory and Practice have useful hover hints without visible help tex
   for (const button of x.id('Practice').querySelectorAll('button, select')) assert.ok(button.title,button.id);
   assert.match(x.id('Target').title,/record chords/);
   assert.match($('clearChordBank').title,/confirming/);
+});
+
+test('Practice marks an octave-up chord red and does not advance the guide', async t => {
+  const x=await setup(t);
+  x.click('Open'); await x.midi(); await x.round('1'); x.at(3140);
+  const keys=cls=>[...x.piano.querySelectorAll('.'+cls)].map(k=>Number(k.dataset.midi)).sort((a,b)=>a-b);
+  for (const n of [72,76,79]) x.send(0x90,n,90);
+  assert.deepEqual(keys('kt-wrong'),[72,76,79]);
+  assert.deepEqual(keys('kt-guide'),[60,64,67]);
+  for (const n of [72,76,79]) x.send(0x80,n,64);
+  assert.match(x.id('Feedback').textContent,/Wrong chord/);
+  assert.match(x.id('Chord').textContent,/Slot 1/);
+  assert.deepEqual(keys('kt-guide'),[60,64,67]);
 });

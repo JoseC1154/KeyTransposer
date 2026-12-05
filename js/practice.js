@@ -21,17 +21,11 @@
     return shifted.map(n => n + octave);
   }
   function sameVoicing(a, b) {
-    if (!a.length || a.length !== b.length) return false;
-    const shift = a[0] - b[0];
-    return shift % 12 === 0 && a.every((note, i) => note - b[i] === shift);
+    return a.length > 0 && a.length === b.length && a.every((note, i) => note === b[i]);
   }
   function canCompleteVoicing(notes, expected) {
     const actual = uniqueNotes([...notes]), target = uniqueNotes(expected);
-    if (!actual.length || actual.length >= target.length) return false;
-    return target.some(anchor => {
-      const shift = actual[0] - anchor;
-      return shift % 12 === 0 && actual.every(n => target.includes(n - shift));
-    });
+    return actual.length > 0 && actual.length < target.length && actual.every(n => target.includes(n));
   }
   const METERS = {
     "2/4": { count: 2, split: 1, accents: [] },
@@ -355,8 +349,9 @@
   const autoTransposeOn = () => $("AutoTranspose").getAttribute("aria-pressed") === "true";
   const heldNotes = () => [...new Set(held.values())];
   const midiHeld = n => heldNotes().includes(n);
-  // A note can belong to the chord in any octave; the existing scorer still grades voicing and timing.
-  const outsideChord = (n, chord) => !!chord?.length && !chord.some(key => (n - key) % 12 === 0);
+  // Memory-slot audition is octave-flexible; guided practice uses the exact keys shown.
+  const outsideChord = (n, chord, exact = false) => !!chord?.length
+    && !(exact ? chord.includes(n) : chord.some(key => (n - key) % 12 === 0));
   window.KTPractice = {
     isHeld: midiHeld,
     isOpen: open,
@@ -391,7 +386,7 @@
       const guided = roundMode === "practice";
       const idle = !roundMode;
       const wrong = (guided && isHeld && [...wrongHeld].some(key => held.get(key) === n))
-        || (guided && (isPick || isTouch) && outsideChord(n, guideNotes))
+        || (guided && (isPick || isTouch) && outsideChord(n, guideNotes, true))
         || (idle && (isHeld || isPick || isTouch) && outsideChord(n, memoryNotes));
       let releasedAt = -Infinity, wrongTail = false;
       if (!isHeld) for (const tail of sustained.values()) if (tail.note === n && tail.time >= releasedAt) {
@@ -1121,7 +1116,7 @@
     }
     sustained.delete(msg.key);
     held.set(msg.key, msg.note);
-    if (practiceRunning() && outsideChord(msg.note, pendingTarget()?.notes)) wrongHeld.add(msg.key);
+    if (practiceRunning() && outsideChord(msg.note, pendingTarget()?.notes, true)) wrongHeld.add(msg.key);
     const attack = Symbol();
     heldAttacks.set(msg.key, attack);
     startLiveVoice(msg.key, msg.note, velocity);
