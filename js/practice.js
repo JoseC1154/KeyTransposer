@@ -207,6 +207,22 @@
   }
   const recordChords = $("RecordChords"), recordedTiming = $("RecordedTiming");
   let timingOn = false, timingBank = null;
+  const setupKey = "kt_practice_setup_v1";
+  let setup = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem(setupKey));
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) setup = saved;
+  } catch {}
+  const timingByBank = Array.from({length: 12}, (_, bank) => typeof setup.recorded?.[bank] === "boolean"
+    ? setup.recorded[bank] : null);
+  function rememberSetup() {
+    try {
+      localStorage.setItem(setupKey, JSON.stringify({
+        meter: $("Meter").value, target: $("Target").value, bpm: Number($("Tempo").value),
+        measures: $("Measures").value, recorded: timingByBank,
+      }));
+    } catch {}
+  }
   let reverseOrder = false;
   let sequence = [], picked = new Set(), displayed = -1, glowBeat = -1, glowUntil = 0, glowSlot = -1, demoNotes = [], guideNotes = [], touchNotes = [], touchUntil = 0;
   let lastVisual = "", lastFeedback = "";
@@ -387,11 +403,11 @@
       const idle = !roundMode;
       const wrong = (guided && isHeld && [...wrongHeld].some(key => held.get(key) === n))
         || (guided && (isPick || isTouch) && outsideChord(n, guideNotes, true))
-        || (idle && (isHeld || isPick || isTouch) && outsideChord(n, memoryNotes));
+        || (idle && (isHeld || isPick || isTouch) && outsideChord(n, memoryNotes, open()));
       let releasedAt = -Infinity, wrongTail = false;
       if (!isHeld) for (const tail of sustained.values()) if (tail.note === n && tail.time >= releasedAt) {
         releasedAt = tail.time;
-        wrongTail = guided ? tail.wrong : idle && outsideChord(n, memoryNotes);
+        wrongTail = guided ? tail.wrong : idle && outsideChord(n, memoryNotes, open());
       }
       const elapsed = performance.now() - releasedAt;
       const showTail = roundMode !== "demo" && Number.isFinite(releasedAt);
@@ -654,24 +670,35 @@
     if (normalize) input.value = count;
     return count;
   }
+  function selectOption(control, value) {
+    if ([...control.options].some(o => o.value === value)) control.value = value;
+  }
+  function applyTakeRhythm(take) {
+    $("Meter").value = take.meter;
+    refreshMeter();
+    selectOption($("Target"), take.hit);
+    refreshIdle();
+  }
   function refreshTakeToggle() {
-    if (timingBank !== api.bank()) { timingBank = api.bank(); timingOn = false; }
-    const take = api.recordedTake();
+    const bank = api.bank(), take = api.recordedTake();
+    if (timingBank !== bank) {
+      timingBank = bank;
+      timingOn = !!take && timingByBank[bank] !== false;
+      if (timingOn) applyTakeRhythm(take);
+    }
+    if (!take) timingOn = false;
     recordedTiming.hidden = !take || !take.events.some(e => sequence.some(c => c.slot === e.slot));
-    if (recordedTiming.hidden) timingOn = false;
-    recordedTiming.setAttribute("aria-pressed", String(timingOn));
+    recordedTiming.setAttribute("aria-pressed", String(timingOn && !recordedTiming.hidden));
     passMeasures(selectedTake(), true);
   }
   function useRecordedTiming(take) {
     timingBank = api.bank();
     timingOn = !!take;
-    if (take) {
-      $("Meter").value = take.meter;
-      refreshMeter();
-      $("Target").value = take.hit;
-      refreshIdle();
-    }
+    // Choosing a different beat or meter only overrides an existing take in this bank.
+    if (take || api.recordedTake()) timingByBank[timingBank] = timingOn;
+    if (take) applyTakeRhythm(take);
     refreshTakeToggle();
+    rememberSetup();
     if (take) feedback("Recorded timing · " + take.bars + (take.bars === 1 ? " bar" : " bars"));
   }
   function refreshBank() {
@@ -762,17 +789,18 @@
     lastTap = null;
     tapIntervals = [];
   }
-  function setTempo(value) {
+  function setTempo(value, save = true) {
     const bpm = clamp(Math.round(Number(value) || 72), 40, 160);
     const button = $("Tempo");
     button.value = bpm;
     button.textContent = "Tap · " + bpm;
     button.setAttribute("aria-label", "Tap tempo, " + bpm + " BPM");
+    if (save) rememberSetup();
     return bpm;
   }
   function practiceTempo() {
     resetTempoTaps();
-    return setTempo($("Tempo").value);
+    return setTempo($("Tempo").value, false);
   }
   $("Tempo").addEventListener("click", () => {
     const now = performance.now();
@@ -1562,8 +1590,9 @@
     const requested = $("Measures").value ? Number($("Measures").value) : NaN;
     const count = passMeasures(selectedTake(), true);
     if (Number.isFinite(requested) && requested < count) feedback("At least " + count + " measures to keep every chord");
+    rememberSetup();
   });
-  $("Meter").addEventListener("change", () => { useRecordedTiming(null); resetTempoTaps(); refreshMeter(); renderResults(); });
+  $("Meter").addEventListener("change", () => { useRecordedTiming(null); resetTempoTaps(); refreshMeter(); renderResults(); rememberSetup(); });
   $("Target").addEventListener("change", () => { useRecordedTiming(null); refreshIdle(); renderResults(); });
   $("Play").addEventListener("click", async event => {
     const notes = uniqueNotes([...(playingPicks() || [])]);
@@ -1578,7 +1607,12 @@
       if (open() && token === runId && session === active) soundChord(notes, audio.currentTime + .005, .30);
     } catch {}
   });
+  selectOption($("Meter"), setup.meter);
   refreshMeter();
+  selectOption($("Target"), setup.target);
+  selectOption($("Measures"), setup.measures);
+  if (Number.isFinite(setup.bpm)) setTempo(setup.bpm, false);
+  refreshIdle();
   announceMidi("Not connected");
   restoreMidi();
   window.addEventListener("pagehide", () => { stop(); disconnect(); });

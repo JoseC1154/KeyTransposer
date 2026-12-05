@@ -1241,17 +1241,6 @@ function rebuild() {
   const { min, max } = rangeMidis();
   selectedMidis = new Set([...selectedMidis].map((m) => wrapIntoRange(m, min, max)));
 
-  // Keep stored chords wrapped if range changes (octave +/-)
-  if (Array.isArray(bankChords) && bankChords.length === 12) {
-    for (let bank = 0; bank < 12; bank++) {
-      for (let i = 0; i < bankChords[bank].length; i++) {
-        const slot = bankChords[bank][i];
-        if (!slot || !Array.isArray(slot.midis)) continue;
-        slot.midis = slot.midis.map((m) => wrapIntoRange(m, min, max)).sort((a, b) => a - b);
-      }
-    }
-  }
-
   renderPiano();
   updateSelectionUI();
   updateHeader();

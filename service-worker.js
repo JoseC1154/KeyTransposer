@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v45-loop-and-transpose-example";
+const CACHE_NAME = "piano-transposer-v46-restore-timing-and-slot-octaves";
 const ASSETS = [
   "./",
   "./index.html",

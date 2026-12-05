@@ -23,8 +23,11 @@ async function setup(t, entries = slots, midiPrefs = {}) {
   const bankChords = Array.from({length:12}, (_, i) => Array(i === 0 ? Math.max(12, ...entries.map(e=>e.slot)) : 12).fill(null));
   for (const {slot, name, midis} of entries) bankChords[0][slot-1] = {name, midis};
   bankChords[1][0] = {name:'Different bank', midis:[61,65,68]};
-  w.localStorage.setItem('pct_state_v1', JSON.stringify({currentScalePc:0, bankChords, recordedTakes:midiPrefs.recordedTakes,
+  w.localStorage.setItem('pct_state_v1', midiPrefs.storedBanks ?? JSON.stringify({currentScalePc:0, bankChords, recordedTakes:midiPrefs.recordedTakes,
     revealedSlots:Object.hasOwn(midiPrefs,"revealedSlots") ? midiPrefs.revealedSlots : bankChords.map(row=>row.length)}));
+  if (midiPrefs.storedSetup || midiPrefs.recordedTakes) {
+    w.localStorage.setItem('kt_practice_setup_v1', midiPrefs.storedSetup ?? JSON.stringify({recorded:Array(12).fill(false)}));
+  }
   w.HTMLDialogElement.prototype.showModal = function(){ this.setAttribute('open',''); };
   w.HTMLDialogElement.prototype.close = function(){ this.removeAttribute('open'); };
   t.after(() => { w.close(); assert.deepEqual(errors, []); });
@@ -1784,4 +1787,58 @@ test('Example with Loop and Auto Transpose steps through new keys and keeps reco
   assert.ok(Math.abs((pitched()[3].end-pitched()[3].at)-1.71)<.001);
   assert.deepEqual(stored(x),saved);
   x.click('Stop');
+});
+
+test('Practice checks the exact keys of a loaded slot before Start; normal memory play remains flexible', async t => {
+  const x=await setup(t); await x.midi();
+  const key=n=>x.piano.querySelector('[data-midi="'+n+'"]');
+  const slot=x.d.querySelector('#memoryGrid [data-slot="0"]');
+  slot.click();
+  x.send(0x90,72,90); assert.equal(key(72).classList.contains('kt-wrong'),false);
+  x.click('Open'); slot.click();
+  assert.equal(x.id('Stop').hidden,true);
+  assert.equal(key(72).classList.contains('kt-wrong'),true);
+  x.send(0x90,60,90); assert.equal(key(60).classList.contains('kt-wrong'),false);
+  x.tap(76); assert.equal(key(76).classList.contains('kt-wrong'),true);
+  x.click('Open');
+  assert.equal(key(72).classList.contains('kt-wrong'),false);
+});
+
+test('A cold reload restores recorded note positions, pedal lengths, Hold and tempo', async t => {
+  const x=await setup(t,[]);
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hold-13');
+  x.click('RecordChords'); await calm();
+  x.at(3140); x.send(0xb0,64,127);
+  for(const n of [60,64,67]) x.send(0x90,n,90);
+  x.at(3310); for(const n of [60,64,67]) x.send(0x80,n,0);
+  x.at(4850); x.send(0xb0,64,0); x.at(4990); x.click('RecordChords');
+  const storedBanks=x.w.localStorage.getItem('pct_state_v1');
+  const storedSetup=x.w.localStorage.getItem('kt_practice_setup_v1');
+  const y=await setup(t,[],{storedBanks,storedSetup});
+  y.click('Open');
+  assert.equal(y.id('RecordedTiming').getAttribute('aria-pressed'),'true');
+  assert.equal(y.id('Target').value,'hold-13');
+  assert.equal(y.id('Tempo').value,'120');
+  y.click('Demo'); await calm();
+  const pitches=y.played.filter(o=>o.frequency.value<400);
+  assert.deepEqual(pitches.map(o=>Math.round(69+12*Math.log2(o.frequency.value/440))),[60,64,67]);
+  assert.ok(pitches.every(o=>Math.abs((o.end-o.at)-1.72)<.001));
+  assert.deepEqual(stored(y).recordedTakes,JSON.parse(storedBanks).recordedTakes);
+});
+
+test('A saved take from an earlier build is used on reload unless explicitly turned off', async t => {
+  const x=await setup(t);
+  const banks=stored(x);
+  banks.recordedTakes={0:{meter:'4/4',hit:'hold-13',bars:1,events:[{slot:1,bar:0,beat:1,notes:'60,64,67'}]}};
+  const storedBanks=JSON.stringify(banks);
+  const y=await setup(t,[],{storedBanks});
+  y.click('Open');
+  assert.equal(y.id('RecordedTiming').getAttribute('aria-pressed'),'true');
+  y.click('RecordedTiming');
+  y.set('Target','3'); y.set('Measures','7');
+  const z=await setup(t,[],{storedBanks,storedSetup:y.w.localStorage.getItem('kt_practice_setup_v1')});
+  z.click('Open');
+  assert.equal(z.id('RecordedTiming').getAttribute('aria-pressed'),'false');
+  assert.equal(z.id('Target').value,'3');
+  assert.equal(z.id('Measures').value,'7');
 });
