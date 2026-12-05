@@ -28,6 +28,7 @@ async function setup(t, entries = slots, midiPrefs = {}) {
   if (midiPrefs.storedSetup || midiPrefs.recordedTakes) {
     w.localStorage.setItem('kt_practice_setup_v1', midiPrefs.storedSetup ?? JSON.stringify({recorded:Array(12).fill(false)}));
   }
+  if (midiPrefs.panels) w.localStorage.setItem('kt_panels_v1',midiPrefs.panels);
   w.HTMLDialogElement.prototype.showModal = function(){ this.setAttribute('open',''); };
   w.HTMLDialogElement.prototype.close = function(){ this.removeAttribute('open'); };
   t.after(() => { w.close(); assert.deepEqual(errors, []); });
@@ -1885,4 +1886,70 @@ test('Record chords does not log MIDI or a take unless Timing log is enabled', a
   x.at(3600); x.click('RecordChords');
   assert.equal(x.id('TimingDownload').disabled,true);
   assert.match(x.id('Feedback').textContent,/1 chord saved/);
+});
+
+test('Falling notes use the same piano on Example and Start and track the exact key positions', async t => {
+  const x = await setup(t, [slots[0]]);
+  x.click('Open');
+  const lane=x.id('NoteLane');
+  lane.getBoundingClientRect=()=>({left:8,width:300,height:144});
+  for (const midi of [60,64,67]) x.piano.querySelector('[data-midi="'+midi+'"]').getBoundingClientRect=
+    ()=>({left:8+(midi-60)*16,width:16});
+  assert.equal(lane.hidden,true);
+  x.click('PianoPanel'); assert.equal(x.id('PianoBody').hidden,true);
+  x.set('Tempo','120'); x.click('Demo'); await calm();
+  assert.equal(lane.hidden,false); assert.equal(x.id('PianoBody').hidden,false);
+  x.at(2900);
+  const bars=[...lane.children];
+  assert.deepEqual(bars.map(e=>Number(e.dataset.midi)),[60,64,67]);
+  assert.equal(parseFloat(bars[1].style.left)-parseFloat(bars[0].style.left),64);
+  assert.equal(lane.querySelectorAll('.at-key').length,0);
+  x.at(3140);
+  assert.equal(lane.querySelectorAll('.at-key').length,3);
+  x.click('PracticePanel'); assert.equal(x.id('PracticeBody').hidden,true);
+  assert.equal(x.id('CompactStop').hidden,false);
+  x.click('CompactStop'); assert.equal(lane.hidden,true);
+  assert.equal(lane.childElementCount,0);
+  assert.equal(x.id('PianoBody').hidden,true);
+  x.click('PracticePanel'); await x.round();
+  assert.equal(lane.hidden,false);
+  x.at(5100);
+  assert.equal(lane.childElementCount,3);
+  assert.equal(x.d.querySelectorAll('#piano').length,1);
+});
+
+test('Falling bar lengths reflect recorded releases and keep the lane open at a loop boundary', async t => {
+  const x = await setup(t,[],{});
+  x.click('Open'); await x.midi(); x.set('Tempo','120');
+  x.click('RecordChords'); await calm();
+  x.at(3140); x.send(0x90,60,90); x.send(0x90,64,90);
+  x.at(3270); x.send(0x80,60,0);
+  x.at(3750); x.send(0x80,64,0);
+  x.at(3810); x.click('RecordChords');
+  x.click('Loop'); x.click('Demo'); await calm();
+  const lane=x.id('NoteLane');
+  x.at(5780);
+  const [short,long]=[...lane.children];
+  assert.equal(short.dataset.midi,'60'); assert.equal(long.dataset.midi,'64');
+  assert.ok(parseFloat(long.style.height)>parseFloat(short.style.height)*2);
+  x.at(7951);
+  assert.equal(lane.hidden,false);
+  x.click('Stop');
+  assert.equal(lane.hidden,true);
+});
+
+test('Each panel restores its own visibility without changing saved chord slots', async t => {
+  const x=await setup(t);
+  assert.equal(x.id('TransposeBody').hidden,false);
+  assert.equal(x.id('MemoryBody').hidden,false);
+  assert.equal(x.id('PracticeBody').hidden,false);
+  const banks=x.w.localStorage.getItem('pct_state_v1');
+  x.click('TransposePanel'); x.click('PracticePanel');
+  assert.equal(x.id('TransposePanel').getAttribute('aria-expanded'),'false');
+  const y=await setup(t,slots,{panels:x.w.localStorage.getItem('kt_panels_v1'),storedBanks:banks});
+  assert.equal(y.id('TransposeBody').hidden,true);
+  assert.equal(y.id('PracticeBody').hidden,true);
+  assert.equal(y.id('MemoryBody').hidden,false);
+  assert.equal(y.id('PianoBody').hidden,false);
+  assert.deepEqual(stored(y),JSON.parse(banks));
 });

@@ -228,10 +228,89 @@
   let lastVisual = "", lastFeedback = "";
   // A round has its own touch selection, separate from the loaded/editor chord.
   let roundMode = null;
+  const lane = $("NoteLane");
+  const panelKey = "kt_panels_v1";
+  let panelPrefs = {};
+  try {
+    const value = JSON.parse(localStorage.getItem(panelKey));
+    if (value && typeof value === "object" && !Array.isArray(value)) panelPrefs = value;
+  } catch {}
+  const pianoForced = () => roundMode === "demo" || roundMode === "practice";
+  function updatePanels() {
+    for (const name of ["Piano", "Practice", "Transpose", "Memory"]) {
+      const forced = name === "Piano" && pianoForced();
+      const expanded = forced || panelPrefs[name] !== false;
+      $(name + "Body").hidden = !expanded;
+      const control = $(name + "Panel");
+      control.disabled = forced;
+      control.setAttribute("aria-expanded", String(expanded));
+    }
+    const stopping = !!roundMode || !!active || launchPending;
+    $("CompactStop").hidden = !$("PracticeBody").hidden || !stopping;
+  }
+  for (const name of ["Piano", "Practice", "Transpose", "Memory"]) {
+    $(name + "Panel").addEventListener("click", () => {
+      panelPrefs[name] = $(name + "Body").hidden;
+      try { localStorage.setItem(panelKey, JSON.stringify(panelPrefs)); } catch {}
+      updatePanels();
+    });
+  }
+  $("CompactStop").addEventListener("click", stopTransport);
+  updatePanels();
+
+  const lanePlans = new WeakMap(), laneBars = new Map();
+  const laneHorizon = 1800;
+  function voicesForLane(plan) {
+    if (!lanePlans.has(plan)) lanePlans.set(plan, plan.targets.flatMap(target => exampleNotes(plan, target)));
+    return lanePlans.get(plan);
+  }
+  function paintLane(session, now) {
+    const bounds = lane.getBoundingClientRect();
+    const piano = document.getElementById("piano");
+    const height = bounds.height || 140;
+    const visible = new Map();
+    const incoming = session.following?.plan;
+    for (const plan of incoming ? [session.plan, incoming] : [session.plan]) {
+      for (const voice of voicesForLane(plan)) {
+        if (voice.end <= now || voice.start >= now + laneHorizon) continue;
+        const key = piano.querySelector(`[data-midi="${voice.note}"]`);
+        if (!key) continue;
+        const rect = key.getBoundingClientRect();
+        const inset = Math.min(4, rect.width * .16);
+        const left = rect.left - bounds.left + inset;
+        const width = Math.max(2, rect.width - 2 * inset);
+        if (bounds.width && (left + width < 0 || left >= bounds.width)) continue;
+        const y = time => clamp(height * (1 - (time - now) / laneHorizon), 0, height);
+        visible.set(voice, {left, width, top: y(voice.end), height: Math.max(2, y(voice.start) - y(voice.end))});
+      }
+    }
+    for (const [voice, bar] of laneBars) if (!visible.has(voice)) {
+      bar.remove();
+      laneBars.delete(voice);
+    }
+    for (const [voice, rect] of visible) {
+      let bar = laneBars.get(voice);
+      if (!bar) {
+        bar = document.createElement("span");
+        bar.className = "kt-note-bar";
+        bar.dataset.midi = String(voice.note);
+        lane.append(bar);
+        laneBars.set(voice, bar);
+      }
+      bar.classList.toggle("at-key", now >= voice.start);
+      bar.style.cssText = `left:${rect.left}px;width:${rect.width}px;height:${rect.height}px;transform:translateY(${rect.top}px)`;
+    }
+  }
+  function clearLane() {
+    lane.hidden = true;
+    lane.replaceChildren();
+    laneBars.clear();
+  }
   const playingPicks = () => roundMode ? active?.roundPicks : picked;
   function setRoundMode(mode) {
     roundMode = mode;
     document.body.classList.toggle("kt-running-round", !!mode);
+    updatePanels();
   }
   const lockedControls = new Set();
   const open = () => !practice.hidden;
@@ -614,7 +693,7 @@
     audioNodes.clear();
   }
   function lockExistingControls() {
-    for (const button of document.querySelectorAll("#btnClear, #btnMenu, #commandDeck > div button")) {
+    for (const button of document.querySelectorAll("#btnClear, #btnMenu, #ktTransposeBody button")) {
       if (!button.disabled) {
         button.disabled = true;
         lockedControls.add(button);
@@ -637,6 +716,7 @@
     recordChords.title = "Record MIDI chords on the selected beats";
     recordedTiming.disabled = false;
     active = null;
+    clearLane();
     api.previewMemorySlots?.();
     if (wasTransposing) { displayed = -1; displaySlot(0); }
     setRoundMode(null);
@@ -854,6 +934,7 @@
     $("Demo").disabled = $("Start").disabled = true;
     $("Click").setAttribute("aria-pressed", "true");
     $("Click").textContent = "Stop click";
+    updatePanels();
     recordChords.disabled = recordedTiming.disabled = true;
     $("Reverse").disabled = true;
     for (const id of ["Tempo", "Target", "Meter", "Measures"]) $(id).disabled = true;
@@ -1258,6 +1339,7 @@
     }
     if (active.loop && now >= active.plan.end &&
       (active.demo || (active.plan.waitForEnd && active.plan.targets.every(t => t.result)))) advancePass(active);
+    paintLane(active, now);
     const { plan, demo } = active;
     const index = Math.floor((now - plan.start) / plan.step);
     const bar = Math.floor(index / plan.count) - 1;
@@ -1439,6 +1521,7 @@
     const token = ++runId;
     launchPending = true;
     setRoundMode(demo ? "demo" : "practice");
+    lane.hidden = false;
     $("Loop").disabled = $("Reverse").disabled = $("AutoTranspose").disabled = $("TransposeStep").disabled = true;
     paintKeys();
     lockExistingControls();

@@ -50,8 +50,12 @@
   <main class="wrap">
       <!-- Piano keyboard container (required by js/main.js) -->
       <section class="pianoContainer">
+        <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktPianoPanel" title="Show or hide the piano" type="button" aria-expanded="true" aria-controls="ktPianoBody">Piano<span aria-hidden="true">⌄</span></button></div>
+        <div id="ktPianoBody">
+          <div id="ktNoteLane" hidden aria-hidden="true"></div>
         <div id="pianoScroll" class="pianoScroll">
           <div id="piano" class="piano" aria-label="Piano keyboard"></div>
+        </div>
         </div>
       </section>
 
@@ -60,6 +64,8 @@
         
 
         <section id="ktPractice" hidden tabindex="-1" aria-label="Practice controls">
+          <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktPracticePanel" title="Show or hide Practice and Metronome" type="button" aria-expanded="true" aria-controls="ktPracticeBody">Practice &amp; Metronome<span aria-hidden="true">⌄</span></button><button id="ktCompactStop" title="Stop Example, Practice, recording or metronome" class="ctrl mini" type="button" hidden>Stop</button></div>
+          <div id="ktPracticeBody">
           <div class="kt-setup">
             <div class="kt-slot-label"><strong id="ktChord">No saved chords</strong><small id="ktNext"></small></div>
             <label>Meter <select id="ktMeter" class="ctrl mini" title="Choose the time signature">
@@ -112,8 +118,12 @@
             </div>
             <small>Logs Record chords and Practice. Stays in this tab until you download it.</small>
           </details>
+          </div>
         </section>
 
+        <section class="kt-deck-panel">
+          <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktTransposePanel" title="Show or hide transpose controls and chord alternatives" type="button" aria-expanded="true" aria-controls="ktTransposeBody">Transpose &amp; Alternatives<span aria-hidden="true">⌄</span></button></div>
+          <div id="ktTransposeBody" class="kt-transpose-body">
         <div class="bankSelector" id="bankSelector">
           <button class="bankBtn" id="btnBankPrev" type="button" aria-label="Previous scale" title="Switch to the previous chord bank">◀</button>
           <button class="bankBtn bankCurrent" id="btnBankCurrent" type="button" aria-label="Current scale" title="Choose the chord bank to show">C</button>
@@ -132,10 +142,14 @@
           <button class="ctrl mini" id="btnAlternates" type="button" aria-label="Alternate chords" title="Find alternative chords for the selected notes">≈</button>
           <button class="ctrl mini" id="btnUndo" type="button" aria-label="Undo alternate chord" hidden title="Restore the previous chord selection">↶</button>
         </div>
+          </div>
+        </section>
       </div>
 
+      <section aria-label="Chord Memory">
+      <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktMemoryPanel" title="Show or hide Chord Memory" type="button" aria-expanded="true" aria-controls="ktMemoryBody">Chord Memory<span aria-hidden="true">⌄</span></button></div>
+      <div id="ktMemoryBody">
       <div class="slot-tools">
-        <span>Chord Memory</span>
         <span id="slotActionStatus" role="status"></span>
         <div class="slot-shift-arrows" role="group" aria-label="Transpose saved slots">
           <button class="ghost" id="transposeSlotsDown" type="button" aria-label="Transpose saved slots down" aria-haspopup="dialog" aria-controls="transposeSlotsModal" title="Preview moving saved chords down a half step">▼</button>
@@ -146,6 +160,7 @@
       </div>
       <div class="memoryStrip" id="memoryGrid" role="group" aria-label="Chord memory">
         <button class="ghost memAddTile" id="addMemorySlot" type="button" aria-label="Add a chord memory slot" title="Add a chord memory slot">+</button>
+      </div>
       </div>
     </section>
 
