@@ -1401,6 +1401,8 @@ window.KTChordMemory = {
 
 window.KTTransposer = {
   setMidiLayout,
+  displayRange,
+  nameFor: detectChordNameFromMidis,
   bank: () => currentScalePc,
   selection: () => ({ notes: [...selectedMidis], name: activeChordName }),
   chords: () => bankChords[currentScalePc].map((slot, i) => slot && ({ notes: slot.midis.slice(), name: slot.name, slot: i + 1 })),

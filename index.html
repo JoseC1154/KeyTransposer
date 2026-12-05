@@ -80,6 +80,19 @@
           <div class="kt-transport">
             <button class="ctrl mini" id="ktClick" type="button" aria-pressed="false">Metronome</button>
             <button class="ctrl mini" id="ktDemo" type="button">Example</button>
+            <button class="ctrl mini" id="ktAutoTranspose" type="button" aria-pressed="false" title="Change key after each successful pass">Auto Transpose</button>
+            <select class="ctrl mini" id="ktTransposeStep" aria-label="Auto Transpose interval">
+              <optgroup label="Up">
+                <option value="1">Up 1 half step</option><option value="2">Up 2 half steps</option>
+                <option value="3">Up 3 half steps</option><option value="4">Up 4 half steps</option>
+                <option value="5">Up 5 half steps</option><option value="6">Up 6 half steps</option>
+              </optgroup>
+              <optgroup label="Down">
+                <option value="-1">Down 1 half step</option><option value="-2">Down 2 half steps</option>
+                <option value="-3">Down 3 half steps</option><option value="-4">Down 4 half steps</option>
+                <option value="-5">Down 5 half steps</option><option value="-6">Down 6 half steps</option>
+              </optgroup>
+            </select>
             <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false">Loop</button>
             <button class="ctrl mini" id="ktReverse" type="button" aria-pressed="false" aria-label="Reverse chord order" title="Switch chord order">1 → 12</button>
             <button class="ctrl mini accent" id="ktStart" type="button" aria-keyshortcuts="Space" title="Start (Space)">Start</button>

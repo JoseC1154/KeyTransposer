@@ -1294,3 +1294,57 @@ test('Hold 1–3 plays through beat 3 and requires a physically held MIDI chord 
   for (const n of slots[0].midis) x.send(0x80,n,0);
   assert.equal(x.id('Feedback').textContent,'Released too soon · Count in again');
 });
+
+test('Auto Transpose shifts the active progression only after a pass and retries in the same key', async t => {
+  const x=await setup(t);
+  const saved=x.w.localStorage.getItem('pct_state_v1');
+  x.click('Open'); await x.midi();
+  x.set('TransposeStep','2');
+  x.click('AutoTranspose');
+  assert.equal(x.id('AutoTranspose').getAttribute('aria-pressed'),'true');
+  const slot4=x.d.querySelector('#memoryGrid button[data-slot="3"]');
+  slot4.dispatchEvent(new x.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+  x.click('Reverse');
+  x.click('TimingRecord');
+  await x.round();
+  assert.equal(x.id('AutoTranspose').disabled,true);
+  assert.equal(x.id('TransposeStep').disabled,true);
+  assert.match(x.id('Chord').textContent,/Slot 11/);
+  const hit = (time, notes) => {
+    x.at(time);
+    for (const n of notes) x.send(0x90,n,90);
+    for (const n of notes) x.send(0x80,n,0);
+  };
+  hit(3140,slots[2].midis);
+  assert.doesNotMatch(x.id('Feedback').textContent,/New key/);
+  hit(5140,slots[0].midis);
+  assert.match(x.id('Feedback').textContent,/New key · \+2 half steps/);
+  assert.match(x.id('Chord').textContent,/Slot 11/);
+  hit(7140,slots[2].midis); // Original key no longer matches.
+  assert.match(x.id('Feedback').textContent,/Wrong chord · Count in again/);
+  const trace = await readTimingDownload(x);
+  const plans = trace.events.filter(e=>e.type==='plan');
+  assert.deepEqual(plans.map(e=>e.transposeSemitones),[0,2,2]);
+  assert.deepEqual(plans[1].targets.map(e=>e.slot),[11,1]);
+  assert.deepEqual(plans[1].targets.map(e=>e.expectedMidi),[[55,59,62],[62,66,69]]);
+  x.click('Stop');
+  assert.equal(x.id('TransposeStep').disabled,false);
+  assert.match(x.id('Chord').textContent,/F major/);
+  assert.equal(x.w.localStorage.getItem('pct_state_v1'),saved);
+});
+
+test('Auto Transpose can step down and return to the starting key', async t => {
+  const x=await setup(t,[slots[0]]);
+  x.click('Open'); await x.midi();
+  x.set('TransposeStep','-6'); x.click('AutoTranspose');
+  await x.round();
+  const hit = (time, notes) => {
+    x.at(time);
+    for (const n of notes) x.send(0x90,n,90);
+    for (const n of notes) x.send(0x80,n,0);
+  };
+  hit(3140,[60,64,67]);
+  assert.match(x.id('Feedback').textContent,/New key · −6 half steps/);
+  hit(5140,[54,58,61]);
+  assert.equal(x.id('Feedback').textContent,'Back to the starting key');
+});

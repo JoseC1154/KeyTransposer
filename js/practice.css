@@ -102,8 +102,9 @@ body.kt-practicing:not(.kt-running-round) #memoryGrid:not(.is-editing) .memBtn.f
 .kt-beats span.pulse { color: #16192a; background: #c6cee9; border-color: #c6cee9; }
 .kt-beats span.example { color: #1e170b; background: var(--kt-demo); border-color: var(--kt-demo); }
 .kt-beats span.played { color: #091f1b; background: var(--kt-player); border-color: var(--kt-player); }
-.kt-transport { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
-#ktClick[aria-pressed="true"], #ktLoop[aria-pressed="true"] { border-color: rgba(29,185,84,.65); background: rgba(29,185,84,.16); }
+.kt-transport { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
+#ktClick[aria-pressed="true"], #ktLoop[aria-pressed="true"], #ktAutoTranspose[aria-pressed="true"] { border-color: rgba(29,185,84,.65); background: rgba(29,185,84,.16); }
+#ktTransposeStep { min-width: 0; width: 100%; }
 #ktDemo { color: var(--kt-demo); }
 .kt-timing-log { color: var(--kt-muted); font-size: .84rem; }
 .kt-timing-log summary { cursor: pointer; width: fit-content; }

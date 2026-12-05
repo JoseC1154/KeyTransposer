@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v33-practice-rhythm-midi-restore";
+const CACHE_NAME = "piano-transposer-v34-practice-auto-transpose";
 const ASSETS = [
   "./",
   "./index.html",

@@ -3,6 +3,23 @@
   const NOTE_SPREAD = 420;
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const uniqueNotes = notes => [...new Set(notes.filter(n => Number.isInteger(n) && n >= 21 && n <= 108))].sort((a, b) => a - b);
+  const nextPracticeOffset = (offset, step) => (offset + step) % 12 || 0;
+  function transposePracticeNotes(notes, offset, range) {
+    const shifted = notes.map(n => n + offset);
+    if (!shifted.length) return shifted;
+    const bounds = ({ min, max }) => [
+      Math.ceil((min - shifted[0]) / 12), Math.floor((max - shifted.at(-1)) / 12),
+    ];
+    let [low, high] = bounds(range);
+    if (low > high) [low, high] = bounds({ min: 21, max: 108 });
+    if (low > high) {
+      // Only an exceptionally wide voicing cannot fit as a block even on 88 keys.
+      // Keep each pitch class playable rather than creating an impossible target.
+      return uniqueNotes(shifted.map(n => n < 21 ? n + 12 : n > 108 ? n - 12 : n));
+    }
+    const octave = clamp(0, low, high) * 12;
+    return shifted.map(n => n + octave);
+  }
   function sameVoicing(a, b) {
     if (!a.length || a.length !== b.length) return false;
     const shift = a[0] - b[0];
@@ -70,7 +87,7 @@
     return { key: (status & 15) + ":" + note, note, down: kind === 144 && velocity > 0 };
   }
   if (typeof module === "object" && module.exports) {
-    module.exports = { makePlan, score, uniqueNotes, midiMessage, NOTE_SPREAD };
+    module.exports = { makePlan, score, uniqueNotes, midiMessage, NOTE_SPREAD, nextPracticeOffset, transposePracticeNotes };
     return;
   }
 
@@ -316,6 +333,7 @@
   });
   const hitMode = () => $("Target").value;
   const selectedRhythm = () => rhythmsFor(meterFor($("Meter").value).count).find(r => r.id === hitMode());
+  const autoTransposeOn = () => $("AutoTranspose").getAttribute("aria-pressed") === "true";
   const heldNotes = () => [...new Set(held.values())];
   const midiHeld = n => heldNotes().includes(n);
   window.KTPractice = {
@@ -392,10 +410,10 @@
   }
   function tracePlan(reason) {
     if (!recording || !practiceRunning()) return;
-    const { plan, audioStart, bpm, beat, meter, loop } = active;
+    const { plan, audioStart, bpm, beat, meter, loop, autoStep } = active;
     const output = audio.getOutputTimestamp?.();
     traceEvent("plan", {
-      reason, bpm, hitOn: beat, meter, loop, beatLengthMs: plan.step,
+      reason, bpm, hitOn: beat, meter, loop, autoStep, transposeSemitones: plan.offset, beatLengthMs: plan.step,
       onTimeToleranceMs: plan.tolerance, maxChordSpreadMs: NOTE_SPREAD,
       countInStartMs: relativeMs(plan.start),
       metronomeStartAudioSec: audioStart,
@@ -463,9 +481,10 @@
   function displaySlot(index) {
     if (index === displayed) return;
     displayed = index;
-    const current = sequence[index], next = sequence[index + 1];
+    const chords = active?.plan.chords || sequence;
+    const current = chords[index], next = chords[index + 1];
     $("Chord").textContent = current ? "Slot " + current.slot + (current.name ? " · " + current.name : "") : "No saved chords";
-    $("Next").textContent = next ? "Next: Slot " + next.slot + (next.name ? " · " + next.name : "") : current ? (index + 1) + " of " + sequence.length : "";
+    $("Next").textContent = next ? "Next: Slot " + next.slot + (next.name ? " · " + next.name : "") : current ? (index + 1) + " of " + chords.length : "";
   }
   function renderBeats(target, pulse = -1, demo = false, played = -1) {
     const state = [target, pulse, demo, played].join();
@@ -548,7 +567,9 @@
     launchPending = false;
     cancelAnimationFrame(frame);
     if (recording && practiceRunning()) traceEvent("stop", { reason: message || "practice closed" });
+    const wasTransposing = !!active?.autoStep;
     active = null;
+    if (wasTransposing) { displayed = -1; displaySlot(0); }
     setRoundMode(null);
     for (const button of lockedControls) button.disabled = false;
     lockedControls.clear();
@@ -561,7 +582,7 @@
     $("Demo").disabled = $("Start").disabled = !sequence.length;
     $("Stop").hidden = true;
     $("Click").disabled = false;
-    $("Loop").disabled = $("Reverse").disabled = false;
+    $("Loop").disabled = $("Reverse").disabled = $("AutoTranspose").disabled = $("TransposeStep").disabled = false;
     $("Click").setAttribute("aria-pressed", "false");
     $("Click").textContent = "Metronome";
     refreshIdle();
@@ -974,9 +995,15 @@
     }
     frame = requestAnimationFrame(tick);
   }
-  function buildPass(start, bpm, beat, meter, loop) {
+  function buildPass(start, bpm, beat, meter, loop, autoStep, offset) {
     const plan = makePlan(start, bpm, beat, sequence.length, meter);
-    plan.targets.forEach(t => Object.assign(t, sequence[t.barIndex]));
+    plan.offset = offset;
+    const range = autoStep ? api.displayRange() : null;
+    plan.chords = range ? sequence.map(chord => {
+      const notes = transposePracticeNotes(chord.notes, offset, range);
+      return { ...chord, notes, name: offset ? api.nameFor(notes) || "" : chord.name };
+    }) : sequence;
+    plan.targets.forEach(t => Object.assign(t, plan.chords[t.barIndex]));
     if (loop) {
       const firstBeatOffset = (plan.targets[0].beat - 1) * plan.step;
       plan.targets.at(-1).deadline = plan.end + firstBeatOffset;
@@ -988,9 +1015,9 @@
     for (let i = first; i < total; i++) scheduleClick(plan, i, audioStart + i * plan.step / 1000);
   }
   function queueFollowingPass(session) {
-    const {plan, audioStart, bpm, beat, meter} = session;
+    const {plan, audioStart, bpm, beat, meter, autoStep} = session;
     const duration = plan.bars * plan.count * plan.step;
-    const next = buildPass(plan.start + duration, bpm, beat, meter, true);
+    const next = buildPass(plan.start + duration, bpm, beat, meter, true, autoStep, nextPracticeOffset(plan.offset, autoStep));
     const nextAudio = audioStart + duration / 1000;
     queuePassClicks(next, nextAudio, next.count); // No extra count-in between successful passes.
     session.following = {plan:next, audioStart:nextAudio};
@@ -998,7 +1025,13 @@
   function advancePass(session) {
     Object.assign(session, session.following);
     session.go = true;
-    tracePlan("loop");
+    displayed = -1;
+    const offset = session.plan.offset;
+    const amount = Math.abs(offset);
+    if (session.autoStep) feedback(offset
+      ? "New key · " + (offset > 0 ? "+" : "−") + amount + (amount === 1 ? " half step" : " half steps")
+      : "Back to the starting key");
+    tracePlan(session.autoStep ? "auto transpose" : "loop");
     queueFollowingPass(session);
   }
   function startRound(demo, reason = "", kind = "") {
@@ -1012,9 +1045,12 @@
     const cueLead = playRetryCue(kind);
     const { audioStart, start } = clocks(cueLead || undefined);
     const bpm = practiceTempo(), beat = hitMode(), meter = $("Meter").value;
-    const loop = !demo && $("Loop").getAttribute("aria-pressed") === "true";
-    const plan = buildPass(start, bpm, beat, meter, loop);
-    active = { demo, loop, plan, audioStart, bpm, beat, meter, go: false, roundPicks: demo ? null : new Set() };
+    const autoStep = !demo && autoTransposeOn() ? clamp(Number($("TransposeStep").value) || 1, -6, 6) : 0;
+    const offset = kind && autoStep ? active?.plan.offset ?? 0 : 0;
+    const loop = !demo && (autoStep !== 0 || $("Loop").getAttribute("aria-pressed") === "true");
+    const plan = buildPass(start, bpm, beat, meter, loop, autoStep, offset);
+    active = { demo, loop, autoStep, plan, audioStart, bpm, beat, meter, go: false, roundPicks: demo ? null : new Set() };
+    displayed = -1;
     tracePlan(kind ? "retry: " + kind : "start");
     renderResults(demo ? null : plan);
     queuePassClicks(plan, audioStart);
@@ -1034,7 +1070,7 @@
     const token = ++runId;
     launchPending = true;
     setRoundMode(demo ? "demo" : "practice");
-    $("Loop").disabled = $("Reverse").disabled = true;
+    $("Loop").disabled = $("Reverse").disabled = $("AutoTranspose").disabled = $("TransposeStep").disabled = true;
     paintKeys();
     lockExistingControls();
     $("Click").disabled = true;
@@ -1199,6 +1235,10 @@
     else api.capture(notes);
   });
   $("Click").addEventListener("click", listen);
+  $("AutoTranspose").addEventListener("click", () => {
+    if (active || launchPending) return;
+    $("AutoTranspose").setAttribute("aria-pressed", String(!autoTransposeOn()));
+  });
   $("Loop").addEventListener("click", () => {
     const button = $("Loop");
     button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") === "true" ? "false" : "true");

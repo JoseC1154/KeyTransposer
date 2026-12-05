@@ -103,3 +103,19 @@ test('Rhythm pairs repeat the same bar index and finish at the next requested hi
   assert.deepEqual(makePlan(0,120,'hits-34',1,'3/4').targets.map(t=>t.beat),[1]);
   assert.equal(makePlan(0,120,'hold-13',1).targets[0].releaseAt,3500);
 });
+
+test('Auto transpose cycles through pitch classes and octave-fits whole voicings', () => {
+  const { nextPracticeOffset, transposePracticeNotes } = require('../js/practice.js');
+  const chord = [60,64,67];
+  assert.deepEqual([1,2,3,4,5,6].map(step => nextPracticeOffset(0,step)), [1,2,3,4,5,6]);
+  assert.equal(nextPracticeOffset(10, 2), 0);
+  assert.equal(nextPracticeOffset(11, 4), 3);
+  assert.equal(nextPracticeOffset(-10, -2), 0);
+  assert.equal(nextPracticeOffset(-11, -4), -3);
+  assert.deepEqual(transposePracticeNotes(chord, -2, {min:48,max:72}), [58,62,65]);
+  assert.ok(transposePracticeNotes([21,108], 1, {min:48,max:72}).every(n => n >= 21 && n <= 108));
+  assert.deepEqual(transposePracticeNotes(chord, 2, {min:48,max:72}), [62,66,69]);
+  assert.deepEqual(transposePracticeNotes(chord, 6, {min:48,max:72}), [54,58,61]);
+  assert.deepEqual(transposePracticeNotes([21,108], 0, {min:48,max:72}), [21,108]);
+  assert.deepEqual(chord, [60,64,67]);
+});
