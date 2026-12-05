@@ -303,6 +303,22 @@ let currentScalePc = 0; // bank index 0..11
 // 12 scale banks × 12 chord slots
 // bankChords[bankPc][slotIndex] = { midis:number[], name:string } | null
 let bankChords = Array.from({ length: 12 }, () => Array.from({ length: 12 }, () => null));
+let recordedTakes = {};
+function takesMatching(chords, takes) {
+  if (!takes || typeof takes !== "object") return {};
+  return Object.fromEntries(Object.entries(takes).filter(([bank, take]) => {
+    const row = chords[bank];
+    return Array.isArray(row) && take && Number.isInteger(take.bars)
+      && take.bars >= 1 && take.bars <= 256 && ["2/4","3/4","4/4","5/4","6/8","7/8"].includes(take.meter)
+      && typeof take.hit === "string" && Array.isArray(take.events) && take.events.length > 0 && take.events.length <= 12
+      && new Set(take.events.map(e => e?.slot)).size === take.events.length
+      && take.events.every((e,i) => e && Number.isInteger(e.slot) && e.slot >= 1 && e.slot <= 12
+        && Number.isInteger(e.bar) && e.bar >= 0 && e.bar < take.bars
+        && Number.isInteger(e.beat) && e.beat >= 1 && e.beat <= Number(take.meter[0])
+        && (!i || (e.bar * 8 + e.beat > take.events[i-1].bar * 8 + take.events[i-1].beat))
+        && typeof e.notes === "string" && row[e.slot-1]?.midis.join(",") === e.notes);
+  }));
+}
 
 let activeSlot = -1;
 let activeBankPc = -1; // Track which bank the active slot belongs to
@@ -458,6 +474,7 @@ async function exportChordBanks() {
     timestamp: new Date().toISOString(),
     name: (name || "").trim(),
     currentScalePc,
+    recordedTakes: takesMatching(bankChords, recordedTakes),
     bankChords: bankChords.map(bank => 
       bank.map(slot => 
         slot ? { midis: [...slot.midis], name: slot.name } : null
@@ -537,6 +554,7 @@ function importChordBanks(fileContent) {
       )
     );
     
+    recordedTakes = takesMatching(bankChords, data.recordedTakes);
     if (typeof data.currentScalePc === "number" && data.currentScalePc >= 0 && data.currentScalePc < 12) {
       currentScalePc = data.currentScalePc;
       updateBankDisplay();
@@ -1013,10 +1031,8 @@ if (elBtnSlotClear) {
 // ===== Persistence =====
 function saveState() {
   try {
-    const payload = { 
-      currentScalePc, 
-      bankChords
-    };
+    recordedTakes = takesMatching(bankChords, recordedTakes);
+    const payload = { currentScalePc, bankChords, recordedTakes };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // ignore
@@ -1048,6 +1064,7 @@ function loadState() {
         }
       }
       bankChords = next;
+      recordedTakes = takesMatching(bankChords, p.recordedTakes);
     }
   } catch {
     // ignore
@@ -1383,12 +1400,14 @@ window.KTChordMemory = {
   commit(changes) {
     const next = bankChords.map(bank => bank.slice());
     for (const { bank, slot, value } of changes) next[bank][slot] = value;
+    const nextTakes = takesMatching(next, recordedTakes);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({currentScalePc, bankChords: next}));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({currentScalePc, bankChords: next, recordedTakes: nextTakes}));
     } catch {
       return false;
     }
     bankChords = next;
+    recordedTakes = nextTakes;
     if (changes.some(({ bank, slot }) => bank === activeBankPc && slot === activeSlot)) {
       activeSlot = activeBankPc = -1;
       updateHint();
@@ -1406,6 +1425,31 @@ window.KTTransposer = {
   bank: () => currentScalePc,
   selection: () => ({ notes: [...selectedMidis], name: activeChordName }),
   chords: () => bankChords[currentScalePc].map((slot, i) => slot && ({ notes: slot.midis.slice(), name: slot.name, slot: i + 1 })),
+  recordedTake: () => takesMatching(bankChords, recordedTakes)[currentScalePc] || null,
+  saveRecordedTake(bank, {meter, hit, bars, events}) {
+    if (bank !== currentScalePc || !events.length) return false;
+    const next = bankChords.map(row => row.slice());
+    const timeline = [];
+    for (const {slot, bar, beat, notes} of events) {
+      const i = slot - 1;
+      if (!Number.isInteger(i) || i < 0 || i >= 12 || next[bank][i]) return false;
+      const midis = [...new Set(notes)].sort((a,b) => a - b);
+      if (!midis.length || midis.some(n => !Number.isInteger(n) || n < 21 || n > 108)) return false;
+      next[bank][i] = {midis, name: detectChordNameFromMidis(midis) || ""};
+      timeline.push({slot, bar, beat, notes: midis.join(",")});
+    }
+    const take = {meter, hit, bars, events: timeline};
+    const nextTakes = takesMatching(next, {...recordedTakes, [bank]: take});
+    if (!nextTakes[bank]) return false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({currentScalePc, bankChords: next, recordedTakes: nextTakes}));
+    } catch { return false; }
+    bankChords = next;
+    recordedTakes = nextTakes;
+    renderMemoryButtons();
+    syncMemoryModalGrid();
+    return true;
+  },
   capture(notes) {
     selectedMidis = new Set(notes.filter(n => n >= PIANO_START_MIDI && n < PIANO_END_MIDI));
     activeSlot = -1;

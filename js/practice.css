@@ -166,3 +166,6 @@ body.kt-practicing #piano .key.kt-player .noteLabel { color: #16211d; }
 @media (prefers-reduced-motion: reduce) {
   .key.kt-midi-sustain:not(.kt-example):not(.kt-player)::after { animation: none; opacity: .32; }
 }
+
+#ktRecordChords[aria-pressed="true"] { border-color: #f97481; color: #ffadb5; }
+#memoryGrid .memBtn[data-kt-playing="captured"] { --kt-slot-glow: #f97481; }

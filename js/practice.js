@@ -51,6 +51,19 @@
     { id: "hold-13", label: "Hold 1–3", hits: [1], through: 3 },
   ];
   const rhythmsFor = count => RHYTHMS.filter(r => Math.max(r.through || 0, ...r.hits) <= count && (!r.max || count <= r.max));
+  function hitsFor(beat, count, bar, rhythm) {
+    return rhythm?.hits || [beat === "rotate" ? bar % count + 1 : clamp(Number(beat) || 1, 1, count)];
+  }
+  const MAX_TAKE_BARS = 256;
+  function capturePosition(plan, beatMode, stamp) {
+    const raw = (stamp - plan.start) / plan.step - plan.count;
+    const countIndex = Math.round(raw);
+    // Don't capture count-in notes. Never pull a note from a different beat.
+    if (countIndex < 0 || Math.abs(raw - countIndex) > .46) return null;
+    const bar = Math.floor(countIndex / plan.count), beat = countIndex % plan.count + 1;
+    if (bar >= MAX_TAKE_BARS || !hitsFor(beatMode, plan.count, bar, plan.rhythm).includes(beat)) return null;
+    return { bar, beat, countIndex };
+  }
   function makePlan(start, bpm, beat, bars = 8, meter = "4/4") {
     const { count, split, accents } = meterFor(meter);
     const step = 60000 / bpm / split;
@@ -58,7 +71,7 @@
     const window = Math.min(step * .45, tolerance * 2.4, 280);
     const rhythm = rhythmsFor(count).find(r => r.id === beat);
     const targets = Array.from({ length: bars }, (_, i) => {
-      const hits = rhythm?.hits || [beat === "rotate" ? i % count + 1 : clamp(Number(beat) || 1, 1, count)];
+      const hits = hitsFor(beat, count, i, rhythm);
       const barStart = start + (i + 1) * count * step;
       return hits.map(hit => ({
         time: barStart + (hit - 1) * step, beat: hit, barIndex: i, result: null,
@@ -87,7 +100,7 @@
     return { key: (status & 15) + ":" + note, note, down: kind === 144 && velocity > 0 };
   }
   if (typeof module === "object" && module.exports) {
-    module.exports = { makePlan, score, uniqueNotes, midiMessage, NOTE_SPREAD, nextPracticeOffset, transposePracticeNotes };
+    module.exports = { makePlan, score, uniqueNotes, midiMessage, NOTE_SPREAD, nextPracticeOffset, transposePracticeNotes, capturePosition };
     return;
   }
 
@@ -194,6 +207,8 @@
     $("PianoSoundLabel").hidden = $("SizeLabel").hidden = !port;
     api.setMidiLayout(port ? Number(midiSize.value) : null);
   }
+  const recordChords = $("RecordChords"), recordedTiming = $("RecordedTiming");
+  let timingOn = false, timingBank = null;
   let reverseOrder = false;
   let sequence = [], picked = new Set(), displayed = -1, glowBeat = -1, glowUntil = 0, glowSlot = -1, demoNotes = [], guideNotes = [], touchNotes = [], touchUntil = 0;
   let lastVisual = "", lastFeedback = "";
@@ -252,7 +267,7 @@
     litSlot = next;
     if (!next) return;
     next.dataset.ktPlaying = kind;
-    next.setAttribute("aria-label", "Memory slot " + slot + (kind === "example" ? ", playing example" : ", played correctly"));
+    next.setAttribute("aria-label", "Memory slot " + slot + (kind === "example" ? ", playing example" : kind === "captured" ? ", chord captured" : ", played correctly"));
   }
   const canSkip = () => open() && !active && !launchPending && !memoryGrid.classList.contains("is-editing");
   const skipSet = () => skippedBanks.get(api.bank());
@@ -388,7 +403,7 @@
   const recordSwitch = $("TimingRecord"), downloadTrace = $("TimingDownload");
   let trace = null, recording = false;
   const relativeMs = value => value == null ? null : value - trace.origin;
-  const practiceRunning = () => active && !active.demo && !active.listen;
+  const practiceRunning = () => active && !active.demo && !active.listen && !active.take;
   const pendingTarget = () => active.plan.targets.find(t => !t.result);
   const validStamp = (stamp, now) => Number.isFinite(stamp) && stamp > 0 && Math.abs(stamp - now) < 1000;
   function traceEvent(type, fields, time = performance.now()) {
@@ -402,7 +417,7 @@
   }
   function targetTimes(target) {
     return target ? {
-      slot: target.slot, beat: target.beat, expectedMidi: [...target.notes],
+      slot: target.slot, ...(target.recordedBar == null ? {} : {bar: target.recordedBar + 1}), beat: target.beat, expectedMidi: [...target.notes],
       targetMs: relativeMs(target.time), opensMs: relativeMs(target.time - active.plan.window),
       deadlineMs: relativeMs(target.deadline),
       ...(target.releaseAt == null ? {} : { releaseMs: relativeMs(target.releaseAt) }),
@@ -568,6 +583,10 @@
     cancelAnimationFrame(frame);
     if (recording && practiceRunning()) traceEvent("stop", { reason: message || "practice closed" });
     const wasTransposing = !!active?.autoStep;
+    recordChords.disabled = false;
+    recordChords.setAttribute("aria-pressed", "false");
+    recordChords.textContent = "Record chords";
+    recordedTiming.disabled = false;
     active = null;
     if (wasTransposing) { displayed = -1; displaySlot(0); }
     setRoundMode(null);
@@ -598,6 +617,32 @@
     syncHeld();
     $("Open").focus({ preventScroll: true });
   }
+  function selectedTake() {
+    if (!timingOn) return null;
+    const take = api.recordedTake();
+    if (!take) return null;
+    const events = take.events.filter(e => sequence.some(c => c.slot === e.slot));
+    return events.length ? {...take, events} : null;
+  }
+  function refreshTakeToggle() {
+    if (timingBank !== api.bank()) { timingBank = api.bank(); timingOn = false; }
+    const take = api.recordedTake();
+    recordedTiming.hidden = !take || !take.events.some(e => sequence.some(c => c.slot === e.slot));
+    if (recordedTiming.hidden) timingOn = false;
+    recordedTiming.setAttribute("aria-pressed", String(timingOn));
+  }
+  function useRecordedTiming(take) {
+    timingBank = api.bank();
+    timingOn = !!take;
+    if (take) {
+      $("Meter").value = take.meter;
+      refreshMeter();
+      $("Target").value = take.hit;
+      refreshIdle();
+    }
+    refreshTakeToggle();
+    if (take) feedback("Recorded timing · " + take.bars + (take.bars === 1 ? " bar" : " bars"));
+  }
   function refreshBank() {
     if (!open() || active || launchPending) return;
     const chords = api.chords();
@@ -608,8 +653,12 @@
     const next = chords.filter(c => c && !skipped?.has(c.slot))
       .map(c => ({ ...c, notes: uniqueNotes(c.notes) })).filter(c => c.notes.length);
     if (reverseOrder) next.reverse();
-    if (JSON.stringify(next) === JSON.stringify(sequence) && displayed >= 0) return;
+    if (JSON.stringify(next) === JSON.stringify(sequence) && displayed >= 0) {
+      refreshTakeToggle();
+      return;
+    }
     sequence = next;
+    refreshTakeToggle();
     displayed = -1;
     displaySlot(0);
     renderResults();
@@ -724,6 +773,7 @@
     $("Demo").disabled = $("Start").disabled = true;
     $("Click").setAttribute("aria-pressed", "true");
     $("Click").textContent = "Stop click";
+    recordChords.disabled = recordedTiming.disabled = true;
     $("Reverse").disabled = true;
     for (const id of ["Tempo", "Target", "Meter"]) $(id).disabled = true;
     try {
@@ -742,10 +792,10 @@
       if (token === runId) launchPending = false;
     }
   }
-  function tickClick(session, now) {
+  function tickClick(session, now, target = 0) {
     const {plan, audioStart} = session;
     const index = Math.floor((now - plan.start) / plan.step);
-    renderBeats(0, index >= 0 ? index % plan.count : -1);
+    renderBeats(target, index >= 0 ? index % plan.count : -1);
     // Queue ahead on the audio clock; never play a burst of missed clicks after a stalled frame.
     const elapsed = (audio.currentTime - audioStart) * 1000;
     session.nextClick = Math.max(session.nextClick, Math.ceil(elapsed / plan.step));
@@ -753,6 +803,97 @@
     while (session.nextClick * plan.step < horizon) {
       const n = session.nextClick++;
       scheduleClick(plan, n, audioStart + n * plan.step / 1000);
+    }
+  }
+  function flushCapturedChord(session) {
+    const batch = session.batch;
+    session.batch = null;
+    if (!batch || session.take.events.length >= session.empty.length) return;
+    const {bar, beat, notes} = batch;
+    const slot = session.empty[session.take.events.length];
+    session.take.events.push({slot, bar, beat, notes: uniqueNotes([...notes])});
+    session.lastPosition = batch.countIndex;
+    session.glowUntil = performance.now() + 420;
+    paintPlayingSlot(slot, "captured");
+    feedback(session.take.events.length === session.empty.length
+      ? "Slots full · press Stop to save"
+      : "Captured Slot " + slot + " · Bar " + (bar + 1), "on");
+  }
+  function collectChord(session, note, clock) {
+    if (note < 21 || note > 108 || session.take.events.length >= session.empty.length) return;
+    const pos = capturePosition(session.plan, session.take.hit, clock);
+    if (session.batch && clock >= session.batch.first && clock <= session.batch.until
+      && (!pos || pos.countIndex <= session.batch.countIndex)) {
+      session.batch.notes.add(note);
+      return;
+    }
+    if (!pos || pos.countIndex <= (session.batch?.countIndex ?? session.lastPosition)) return;
+    flushCapturedChord(session);
+    if (session.take.events.length >= session.empty.length) return;
+    session.batch = {...pos, first: clock, until: clock + Math.min(200, session.plan.step * .43), notes: new Set([note])};
+  }
+  function tickRecording(session, now) {
+    const {plan, take} = session;
+    const index = Math.floor((now - plan.start) / plan.step);
+    const bar = Math.floor(index / plan.count) - 1;
+    const pulse = index < 0 ? -1 : index % plan.count;
+    const hits = hitsFor(take.hit, plan.count, Math.max(0, bar), plan.rhythm);
+    const next = hits.find(beat => beat - 1 >= pulse) ?? hits[0];
+    for (const [i, el] of beats.entries()) el.classList.toggle("rhythm-hit", hits.includes(i + 1));
+    tickClick(session, now, next - 1);
+    if (bar >= 0 && !session.go) { session.go = true; feedback("Recording · Stop to save"); }
+    if (session.batch && now >= session.batch.until + 24) flushCapturedChord(session);
+    if (now >= session.glowUntil) paintPlayingSlot(-1);
+    if (bar >= MAX_TAKE_BARS && !session.atLimit) {
+      session.atLimit = true;
+      feedback("Take limit reached · Stop to save");
+    }
+  }
+  function stopTransport() {
+    const session = active;
+    if (!session?.take) return stop("Stopped");
+    flushCapturedChord(session);
+    const {take, plan, bank} = session;
+    const last = take.events.at(-1);
+    const bars = Math.min(MAX_TAKE_BARS, Math.max((last?.bar ?? 0) + 1,
+      Math.floor((performance.now() - plan.start) / (plan.count * plan.step))));
+    stop();
+    if (!last) return feedback("No chords captured");
+    if (!api.saveRecordedTake(bank, {...take, bars})) return feedback("Could not save · existing slots unchanged");
+    useRecordedTiming(api.recordedTake());
+    feedback(take.events.length + (take.events.length === 1 ? " chord" : " chords") + " saved · " + bars + (bars === 1 ? " bar" : " bars"), "on");
+  }
+  async function toggleRecording() {
+    if (roundMode === "record") { stopTransport(); return; }
+    if (!open() || active || launchPending) return;
+    if (!port) { feedback("Connect MIDI to record chords"); return; }
+    const empty = api.chords().flatMap((chord, i) => chord ? [] : [i + 1]);
+    if (!empty.length) { feedback("No empty memory slots in this bank"); return; }
+    const token = ++runId, bank = api.bank();
+    launchPending = true;
+    setRoundMode("record");
+    lockExistingControls();
+    for (const button of document.querySelectorAll("#bankSelector button, #memoryGrid button")) {
+      if (!button.disabled) { button.disabled = true; lockedControls.add(button); }
+    }
+    for (const id of ["Demo", "Start", "Click", "Tempo", "Target", "Meter", "Loop", "Reverse", "AutoTranspose", "TransposeStep", "RecordedTiming"]) $(id).disabled = true;
+    recordChords.setAttribute("aria-pressed", "true");
+    recordChords.textContent = "Stop recording";
+    paintKeys();
+    try {
+      await unlockAudio();
+      if (token !== runId || !open() || bank !== api.bank()) return;
+      const meter = $("Meter").value, hit = hitMode(), bpm = practiceTempo();
+      const { audioStart, start } = clocks();
+      const plan = makePlan(start, bpm, hit, 1, meter);
+      active = { take: {meter, hit, events: []}, plan, audioStart, nextClick: 0, empty, bank, batch: null, lastPosition: -1, glowUntil: 0 };
+      renderResults();
+      feedback("Count in · 1 bar");
+      tick();
+    } catch {
+      if (token === runId) stop("Audio unavailable. Try Record chords again.");
+    } finally {
+      if (token === runId) launchPending = false;
     }
   }
   function soundChord(notes, when, length, sustain = false) {
@@ -790,7 +931,7 @@
     }
     glowUntil = Math.max(performance.now(), target.time) + 340;
     feedback(label, "on");
-    if (active.loop && active.plan.targets.every(t => t.result)) advancePass(active);
+    if (active.loop && !active.plan.recorded && active.plan.targets.every(t => t.result)) advancePass(active);
     renderResults(active.plan);
     const next = updatePracticeGuide(active.plan);
     const index = Math.floor((performance.now() - active.plan.start) / active.plan.step);
@@ -910,6 +1051,7 @@
     heldAttacks.set(msg.key, attack);
     startLiveVoice(msg.key, msg.note, velocity);
     syncHeld();
+    if (active?.take) { collectChord(active, msg.note, clock); return; }
     if (!practiceRunning()) return;
     finishHold(clock);
     if (active.holding) {
@@ -940,6 +1082,11 @@
   function tick() {
     if (!active) return;
     const now = performance.now();
+    if (active.take) {
+      tickRecording(active, now);
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     if (active.listen) {
       tickClick(active, now);
       frame = requestAnimationFrame(tick);
@@ -949,15 +1096,19 @@
       frame = requestAnimationFrame(tick);
       return;
     }
+    if (active.loop && active.plan.recorded && now >= active.plan.end
+      && active.plan.targets.every(t => t.result)) advancePass(active);
     const { plan, demo } = active;
     const index = Math.floor((now - plan.start) / plan.step);
     const bar = Math.floor(index / plan.count) - 1;
     const previewBar = clamp(bar, 0, plan.bars - 1);
     const hitsPerBar = plan.rhythm?.hits.length ?? 1;
     const demoStart = previewBar * hitsPerBar;
-    const state = demo ? (plan.targets.slice(demoStart, demoStart + hitsPerBar).findLast(t => t.time <= now) || plan.targets[demoStart])
+    const demoTargets = plan.recorded ? plan.targets.filter(t => t.recordedBar === previewBar)
+      : plan.targets.slice(demoStart, demoStart + hitsPerBar);
+    const state = demo ? (demoTargets.findLast(t => t.time <= now) || demoTargets[0])
       : plan.targets[updatePracticeGuide(plan)] || null;
-    if (demo) displaySlot(previewBar);
+    if (demo) displaySlot(plan.recorded ? state?.barIndex ?? -1 : previewBar);
     if (!demo && state && now >= state.deadline) {
       if (plan.rhythm?.hits.length > 1 && attempt && attempt.last < state.deadline) {
         const restarted = flushAttempt();
@@ -977,7 +1128,7 @@
       active.go = true;
       if (demo || lastFeedback.includes("Count in")) feedback(demo ? "Example playing" : "Your turn");
     }
-    const showingDemo = demo && bar >= 0 && bar < plan.bars && now >= state.time
+    const showingDemo = demo && state && bar >= 0 && bar < plan.bars && now >= state.time
       && now < (state.releaseAt ?? state.time + Math.min(460, plan.step * .72));
     const highlighted = showingDemo ? state.notes : [];
     if (demoNotes !== highlighted && (demoNotes.length || highlighted.length)) {
@@ -996,16 +1147,36 @@
     frame = requestAnimationFrame(tick);
   }
   function buildPass(start, bpm, beat, meter, loop, autoStep, offset) {
-    const plan = makePlan(start, bpm, beat, sequence.length, meter);
+    const take = selectedTake();
+    const plan = makePlan(start, bpm, beat, take?.bars ?? sequence.length, meter);
+    plan.recorded = !!take;
     plan.offset = offset;
     const range = autoStep ? api.displayRange() : null;
     plan.chords = range ? sequence.map(chord => {
       const notes = transposePracticeNotes(chord.notes, offset, range);
       return { ...chord, notes, name: offset ? api.nameFor(notes) || "" : chord.name };
     }) : sequence;
-    plan.targets.forEach(t => Object.assign(t, plan.chords[t.barIndex]));
+    if (take) {
+      const ordered = take.events.map(e => plan.chords.find(c => c.slot === e.slot));
+      if (reverseOrder) ordered.reverse();
+      plan.targets = take.events.map((event, i) => {
+        const barStart = start + (event.bar + 1) * plan.count * plan.step;
+        return {...ordered[i], barIndex: plan.chords.indexOf(ordered[i]), recordedBar: event.bar,
+          beat: event.beat, time: barStart + (event.beat - 1) * plan.step, result: null,
+          releaseAt: plan.rhythm?.through ? barStart + plan.rhythm.through * plan.step : null};
+      });
+      // A recorded rest isn't extra time to play the preceding chord.
+      plan.targets.forEach((t, i) => {
+        const hits = hitsFor(beat, plan.count, t.recordedBar, plan.rhythm);
+        const later = hits.find(hit => hit > t.beat);
+        const gap = later ? later - t.beat
+          : plan.count - t.beat + hitsFor(beat, plan.count, t.recordedBar + 1, plan.rhythm)[0];
+        t.deadline = Math.min(t.time + gap * plan.step, plan.targets[i + 1]?.time ?? plan.end);
+      });
+    } else plan.targets.forEach(t => Object.assign(t, plan.chords[t.barIndex]));
     if (loop) {
       const firstBeatOffset = (plan.targets[0].beat - 1) * plan.step;
+      if (plan.recorded) return plan; // End the take at its recorded bar boundary before looping.
       plan.targets.at(-1).deadline = plan.end + firstBeatOffset;
     }
     return plan;
@@ -1073,7 +1244,7 @@
     $("Loop").disabled = $("Reverse").disabled = $("AutoTranspose").disabled = $("TransposeStep").disabled = true;
     paintKeys();
     lockExistingControls();
-    $("Click").disabled = true;
+    $("Click").disabled = recordChords.disabled = recordedTiming.disabled = true;
     $("Demo").disabled = $("Start").disabled = true;
     $("Stop").hidden = false;
     try {
@@ -1252,7 +1423,13 @@
   });
   $("Demo").addEventListener("click", () => launch(true));
   $("Start").addEventListener("click", () => launch(false));
-  $("Stop").addEventListener("click", () => stop("Stopped"));
+  $("Stop").addEventListener("click", stopTransport);
+  recordChords.addEventListener("click", toggleRecording);
+  recordedTiming.addEventListener("click", () => {
+    if (active || launchPending) return;
+    if (timingOn) { useRecordedTiming(null); feedback("Using memory slot order"); }
+    else useRecordedTiming(api.recordedTake());
+  });
   document.addEventListener("keydown", event => {
     if (!(event.code === "Space" || event.key === " ") || !open() || event.defaultPrevented
       || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -1260,16 +1437,16 @@
     const target = event.target;
     if (target?.isContentEditable || target?.closest?.("input:not([type='checkbox']):not([type='radio']), textarea, select, [role='textbox']")) return;
     // Keep native Space activation for keyboard-focused controls other than the transport.
-    if (target?.closest?.("button:focus-visible:not(#ktStart):not(#ktStop):not(#ktOpen), summary:focus-visible, input:focus-visible, [role='button']:focus-visible")) return;
-    const running = roundMode === "practice" && (active || launchPending);
+    if (target?.closest?.("button:focus-visible:not(#ktStart):not(#ktStop):not(#ktOpen):not(#ktRecordChords[aria-pressed='true']), summary:focus-visible, input:focus-visible, [role='button']:focus-visible")) return;
+    const running = ["practice", "record"].includes(roundMode) && (active || launchPending);
     if (!running && (active || launchPending || $("Start").disabled)) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (running) stop("Stopped");
+    if (running) stopTransport();
     else launch(false);
   });
-  $("Meter").addEventListener("change", () => { resetTempoTaps(); refreshMeter(); renderResults(); });
-  $("Target").addEventListener("change", () => { refreshIdle(); renderResults(); });
+  $("Meter").addEventListener("change", () => { useRecordedTiming(null); resetTempoTaps(); refreshMeter(); renderResults(); });
+  $("Target").addEventListener("change", () => { useRecordedTiming(null); refreshIdle(); renderResults(); });
   $("Play").addEventListener("click", async event => {
     const notes = uniqueNotes([...(playingPicks() || [])]);
     if (!notes.length) return;

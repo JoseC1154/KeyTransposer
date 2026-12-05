@@ -23,7 +23,7 @@ async function setup(t, entries = slots, midiPrefs = {}) {
   const bankChords = Array.from({length:12}, () => Array(12).fill(null));
   for (const {slot, name, midis} of entries) bankChords[0][slot-1] = {name, midis};
   bankChords[1][0] = {name:'Different bank', midis:[61,65,68]};
-  w.localStorage.setItem('pct_state_v1', JSON.stringify({currentScalePc:0, bankChords}));
+  w.localStorage.setItem('pct_state_v1', JSON.stringify({currentScalePc:0, bankChords, recordedTakes:midiPrefs.recordedTakes}));
   w.HTMLDialogElement.prototype.showModal = function(){ this.setAttribute('open',''); };
   w.HTMLDialogElement.prototype.close = function(){ this.removeAttribute('open'); };
   t.after(() => { w.close(); assert.deepEqual(errors, []); });
@@ -1347,4 +1347,100 @@ test('Auto Transpose can step down and return to the starting key', async t => {
   assert.match(x.id('Feedback').textContent,/New key · −6 half steps/);
   hit(5140,[54,58,61]);
   assert.equal(x.id('Feedback').textContent,'Back to the starting key');
+});
+
+function stored(x) {
+  return JSON.parse(x.w.localStorage.getItem('pct_state_v1'));
+}
+function strike(x, notes, time) {
+  x.at(time);
+  notes.forEach((n,i) => x.send(0x90,n,90,time+i*12));
+  notes.forEach(n => x.send(0x80,n,0,time+60));
+}
+test('Records only enabled beats, groups rolled notes, skips occupied slots and saves gaps', async t => {
+  const x=await setup(t);
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hits-12');
+  x.click('RecordChords'); await calm();
+  strike(x,[60,64,67],1140); // count-in
+  strike(x,[60,64,67],3060); // early, but still in beat 1 window
+  strike(x,[62,65,69],3640); // beat 2
+  strike(x,[61,65,68],4140); // beat 3, ignored
+  x.at(5500); // rest through bar 2
+  strike(x,[55,59,62],7140); // bar 3, beat 1
+  x.at(7600);
+  assert.match(x.id('Feedback').textContent,/Captured Slot 5/);
+  assert.deepEqual(stored(x).bankChords[0][1],null); // not committed mid-take
+  x.click('RecordChords');
+  const state=stored(x);
+  assert.deepEqual(state.bankChords[0][0],{name:slots[0].name,midis:slots[0].midis});
+  assert.deepEqual(state.bankChords[0][1].midis,[60,64,67]);
+  assert.deepEqual(state.bankChords[0][2].midis,[62,65,69]);
+  assert.deepEqual(state.bankChords[0][4].midis,[55,59,62]);
+  assert.deepEqual(state.recordedTakes[0].events.map(e=>[e.slot,e.bar,e.beat]),[[2,0,1],[3,0,2],[5,2,1]]);
+  assert.equal(state.recordedTakes[0].bars,3);
+  assert.equal(x.id('RecordedTiming').getAttribute('aria-pressed'),'true');
+  x.click('Demo'); await calm();
+  // The new count-in starts at 7740, first musical downbeat at 9740.
+  x.at(9745); assert.match(x.id('Chord').textContent,/Slot 2/);
+  x.at(10245); assert.match(x.id('Chord').textContent,/Slot 3/);
+  x.at(11745); assert.equal(x.piano.querySelectorAll('.kt-example').length,0);
+  x.at(13745); assert.match(x.id('Chord').textContent,/Slot 5/);
+});
+test('Hold 1–3 records a single attack, and the click keeps going when all slots are reserved', async t => {
+  const x=await setup(t,Array.from({length:11},(_,i)=>({slot:i+1,name:'Old',midis:[60,64,67]})));
+  x.click('Open'); await x.midi(); x.set('Tempo','120'); x.set('Target','hold-13');
+  x.click('RecordChords'); await calm();
+  strike(x,[62,65,69],3640); // not beat 1
+  strike(x,[61,65,68],5140);
+  x.setAudio(7.2); x.at(5250);
+  x.setAudio(7.5); x.at(5530);
+  assert.match(x.id('Feedback').textContent,/Slots full/);
+  const n=x.played.length;
+  x.setAudio(7.95); x.at(5990);
+  assert.ok(x.played.length>n);
+  strike(x,[63,67,70],7140);
+  x.click('RecordChords');
+  assert.deepEqual(stored(x).bankChords[0][11].midis,[61,65,68]);
+  assert.deepEqual(stored(x).recordedTakes[0].events.map(e=>[e.slot,e.bar,e.beat]),[[12,1,1]]);
+});
+test('No MIDI or no captured chords leaves chord memory untouched', async t => {
+  const x=await setup(t,[]);
+  x.click('Open'); x.click('RecordChords');
+  assert.match(x.id('Feedback').textContent,/Connect MIDI/);
+  await x.midi(); x.set('Tempo','120'); x.click('RecordChords'); await calm();
+  x.at(3190); x.click('RecordChords');
+  assert.match(x.id('Feedback').textContent,/No chords captured/);
+  assert.deepEqual(stored(x).recordedTakes,{});
+  assert.equal(stored(x).bankChords[0].filter(Boolean).length,0);
+});
+test('A saved take survives reload and Practice accepts only its recorded positions and preserves the rests in Loop', async t => {
+  const x=await setup(t,slots,{recordedTakes:{0:{meter:'4/4',hit:'hits-12',bars:3,events:[
+    {slot:1,bar:0,beat:2,notes:'60,64,67'},
+    {slot:4,bar:2,beat:1,notes:'55,59,62'}
+  ]}}});
+  x.click('Open'); assert.equal(x.id('RecordedTiming').hidden,false);
+  await x.midi(); x.set('Tempo','120');
+  x.click('RecordedTiming'); x.click('Loop'); x.click('Start'); await calm();
+  strike(x,[60,64,67],3640);
+  x.at(4020);
+  assert.match(x.id('Results').children[0].getAttribute('aria-label'),/On time/);
+  x.at(5500);
+  assert.match(x.id('Chord').textContent,/Slot 4/);
+  strike(x,[55,59,62],7140);
+  x.at(7520);
+  assert.match(x.id('Results').children[1].getAttribute('aria-label'),/On time/);
+  x.at(9145);
+  assert.match(x.id('Chord').textContent,/Slot 1/);
+});
+test('A recording storage failure cannot leave partial writes or overwrite existing memory', async t => {
+  const x=await setup(t);
+  x.click('Open'); await x.midi();
+  x.set('Tempo','120'); x.click('RecordChords'); await calm();
+  strike(x,[60,64,67],3140); x.at(3500);
+  const before=stored(x);
+  x.w.Storage.prototype.setItem=()=>{throw new Error('full');};
+  x.click('RecordChords');
+  assert.match(x.id('Feedback').textContent,/Could not save/);
+  assert.deepEqual(stored(x),before);
+  assert.equal(x.w.KTTransposer.chords()[1],null);
 });
