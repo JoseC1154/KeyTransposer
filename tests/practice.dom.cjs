@@ -1444,3 +1444,47 @@ test('A recording storage failure cannot leave partial writes or overwrite exist
   assert.deepEqual(stored(x),before);
   assert.equal(x.w.KTTransposer.chords()[1],null);
 });
+
+test('Clear All waits for confirmation, clears only the shown bank and removes its recorded timing', async t => {
+  const x=await setup(t,slots,{recordedTakes:{0:{meter:'4/4',hit:'1',bars:2,events:[
+    {slot:1,bar:1,beat:1,notes:'60,64,67'}
+  ]}}});
+  const $=id=>x.d.getElementById(id);
+  x.click('Open');
+  $('clearChordBank').click();
+  assert.equal($('clearChordBankModal').open,true);
+  assert.equal(x.d.activeElement,$('clearChordBankCancel'));
+  assert.match($('clearChordBankTitle').textContent,/Clear C bank/);
+  assert.match($('clearChordBankMessage').textContent,/3 saved chords/);
+  $('clearChordBankCancel').click();
+  assert.equal(stored(x).bankChords[0].filter(Boolean).length,3);
+  $('clearChordBank').click();
+  $('clearChordBankForm').dispatchEvent(new x.w.Event('submit',{cancelable:true}));
+  assert.equal($('clearChordBankModal').open,false);
+  assert.equal(stored(x).bankChords[0].filter(Boolean).length,0);
+  assert.equal(stored(x).bankChords[1][0].name,'Different bank');
+  assert.equal(x.id('RecordedTiming').hidden,true);
+  assert.equal($('clearChordBank').disabled,true);
+  assert.equal($('memoryGrid').querySelectorAll('.filled').length,0);
+});
+test('Clear All preserves every chord if writing fails', async t => {
+  const x=await setup(t);
+  const $=id=>x.d.getElementById(id);
+  $('clearChordBank').click();
+  const before=stored(x);
+  x.w.Storage.prototype.setItem=()=>{throw new Error('full');};
+  $('clearChordBankForm').dispatchEvent(new x.w.Event('submit',{cancelable:true}));
+  assert.equal($('clearChordBankModal').open,true);
+  assert.match($('clearChordBankError').textContent,/No slots/);
+  assert.deepEqual(stored(x),before);
+  assert.equal($('memoryGrid').querySelectorAll('.filled').length,3);
+});
+test('Clear All refuses to erase a bank that changed while the confirmation was open', async t => {
+  const x=await setup(t);
+  const $=id=>x.d.getElementById(id);
+  $('clearChordBank').click();
+  assert.equal(x.w.KTChordMemory.commit([{bank:0,slot:1,value:{name:'Added',midis:[62,65,69]}}]),true);
+  $('clearChordBankForm').dispatchEvent(new x.w.Event('submit',{cancelable:true}));
+  assert.match($('clearChordBankError').textContent,/bank changed/);
+  assert.equal(stored(x).bankChords[0].filter(Boolean).length,4);
+});

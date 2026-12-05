@@ -210,7 +210,54 @@
     $("slotActionStatus").textContent = "Transposed " + changes.length + (changes.length === 1 ? " slot." : " slots.");
     closeTranspose();
   });
+  const clearBankButton = $("clearChordBank"), clearBankDialog = $("clearChordBankModal");
+  const clearBankCancel = $("clearChordBankCancel"), clearBankConfirm = $("clearChordBankConfirm");
+  let clearBankSource = null;
+  function refreshClearBank() {
+    clearBankButton.disabled = !bankSlots(api.currentBank()).some(Boolean);
+  }
+  function closeClearBank() {
+    clearBankSource = null;
+    clearBankDialog.close();
+    (clearBankButton.disabled ? edit : clearBankButton).focus({preventScroll:true});
+  }
+  clearBankButton.addEventListener("click", () => {
+    if (clearBankDialog.open || document.querySelector("dialog[open]")) return;
+    const bank = api.currentBank(), slots = bankSlots(bank), count = slots.filter(Boolean).length;
+    if (!count) return;
+    clearBankSource = {bank, slots};
+    $("clearChordBankTitle").textContent = "Clear " + api.bankName(bank) + " bank?";
+    $("clearChordBankMessage").textContent = "Remove " + count + (count === 1 ? " saved chord" : " saved chords") + " from this bank only.";
+    $("clearChordBankError").textContent = "";
+    clearBankConfirm.disabled = false;
+    clearBankDialog.showModal();
+    clearBankCancel.focus();
+  });
+  clearBankCancel.addEventListener("click", closeClearBank);
+  clearBankDialog.addEventListener("cancel", e => { e.preventDefault(); closeClearBank(); });
+  dismissOnBackdrop(clearBankDialog, closeClearBank);
+  $("clearChordBankForm").addEventListener("submit", e => {
+    e.preventDefault();
+    if (!clearBankDialog.open || !clearBankSource || clearBankConfirm.disabled) return;
+    const {bank, slots} = clearBankSource;
+    if (bank !== api.currentBank() || bankSlots(bank).some((value, i) => value !== slots[i])) {
+      $("clearChordBankError").textContent = "The bank changed. Close this and try again.";
+      clearBankConfirm.disabled = true;
+      return;
+    }
+    const changes = slots.flatMap((value, slot) => value ? [{bank, slot, value:null}] : []);
+    api.prepareEdit();
+    if (!api.commit(changes)) {
+      $("clearChordBankError").textContent = "Couldn’t save. No slots were cleared.";
+      return;
+    }
+    if (clipboard?.kind === "cut" && clipboard.location.bank === bank) clipboard = null;
+    $("slotActionStatus").textContent = "Cleared " + api.bankName(bank) + " bank.";
+    closeClearBank();
+  });
+  refreshClearBank();
   window.KTSlotEditor = {
+    refreshClearBank,
     openSlot(bank, slot) {
       if (!enabled) return false;
       if (dialog.open) return true;

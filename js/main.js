@@ -863,6 +863,7 @@ function renderMemoryButtons() {
     btn.textContent = String(i + 1); // always numbered
   });
   window.KTPractice?.bankChanged();
+  window.KTSlotEditor?.refreshClearBank?.();
 }
 
 

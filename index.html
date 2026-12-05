@@ -141,6 +141,7 @@
           <button class="ghost" id="transposeSlotsUp" type="button" aria-label="Transpose saved slots up" title="Transpose saved slots up" aria-haspopup="dialog" aria-controls="transposeSlotsModal">▲</button>
         </div>
         <button class="ghost" id="slotEdit" type="button" aria-pressed="false">Edit</button>
+        <button class="ghost" id="clearChordBank" type="button" aria-haspopup="dialog" aria-controls="clearChordBankModal" disabled>Clear All</button>
       </div>
       <div class="memoryStrip" id="memoryGrid" role="group" aria-label="12 chord memory slots">
         <button class="memBtn" type="button" data-slot="0" aria-label="Memory slot 1">1</button>
@@ -163,6 +164,18 @@
     </footer>
 
   </main>
+  <dialog id="clearChordBankModal" aria-labelledby="clearChordBankTitle" aria-describedby="clearChordBankMessage">
+    <div class="slot-editor-head">
+      <h2 id="clearChordBankTitle">Clear saved chords?</h2>
+    </div>
+    <p id="clearChordBankMessage"></p>
+    <form id="clearChordBankForm" class="slot-editor-footer">
+      <button class="ghost" id="clearChordBankCancel" type="button">Cancel</button>
+      <button class="ghost" id="clearChordBankConfirm" type="submit">Clear All</button>
+    </form>
+    <p id="clearChordBankError" role="status"></p>
+  </dialog>
+
   <dialog id="transposeSlotsModal" aria-labelledby="transposeSlotsTitle">
     <div class="kt-dialog-head">
       <h2 id="transposeSlotsTitle">Transpose saved chords</h2>

@@ -1028,11 +1028,11 @@ select{
 #slotActionStatus { margin-left:auto; font-weight:500; text-align:right; overflow-wrap:anywhere; }
 #slotEdit { flex:none; }
 #slotEdit[aria-pressed="true"] { color:var(--text); border-color:rgba(29,185,84,.65); background:rgba(29,185,84,.16); }
-#slotEditor, #transposeSlotsModal {
+#slotEditor, #transposeSlotsModal, #clearChordBankModal {
   width:min(420px, calc(100% - 24px)); color:var(--text); background:#202020;
   border:1px solid rgba(255,255,255,.20); border-radius:16px; padding:16px;
 }
-#slotEditor::backdrop, #transposeSlotsModal::backdrop { background:rgba(0,0,0,.65); backdrop-filter:blur(4px); }
+#slotEditor::backdrop, #transposeSlotsModal::backdrop, #clearChordBankModal::backdrop { background:rgba(0,0,0,.65); backdrop-filter:blur(4px); }
 .slot-editor-head, .slot-editor-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .slot-editor-head h2 { margin:0; font-size:1.1rem; }
 #slotEditorCurrent, #slotEditorMessage { color:var(--muted); margin:8px 0; overflow-wrap:anywhere; }
@@ -1060,3 +1060,8 @@ select{
 #transposeSlotsStatus { color:var(--muted); }
 #transposeSlotsPreview { list-style:none; padding:0; max-height:38dvh; overflow:auto; }
 #transposeSlotsPreview li { padding:6px 0; border-bottom:1px solid rgba(255,255,255,.12); overflow-wrap:anywhere; }
+
+#clearChordBank:disabled { opacity:.45; cursor:default; }
+#clearChordBankConfirm { color:#ffadb5; border-color:rgba(249,116,129,.55); }
+#clearChordBankError { color:#ffadb5; margin:8px 0 0; }
+#clearChordBankError:empty { margin:0; }
