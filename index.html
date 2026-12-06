@@ -50,12 +50,9 @@
   <main class="wrap">
       <!-- Piano keyboard container (required by js/main.js) -->
       <section class="pianoContainer">
-        <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktPianoPanel" title="Show or hide the piano" type="button" aria-expanded="true" aria-controls="ktPianoBody">Piano<span aria-hidden="true">⌄</span></button></div>
-        <div id="ktPianoBody">
           <div id="ktNoteLane" hidden aria-hidden="true"></div>
         <div id="pianoScroll" class="pianoScroll">
           <div id="piano" class="piano" aria-label="Piano keyboard"></div>
-        </div>
         </div>
       </section>
 
@@ -64,7 +61,7 @@
         
 
         <section id="ktPractice" hidden tabindex="-1" aria-label="Practice controls">
-          <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktPracticePanel" title="Show or hide Practice and Metronome" type="button" aria-expanded="true" aria-controls="ktPracticeBody">Practice &amp; Metronome<span aria-hidden="true">⌄</span></button><button id="ktCompactStop" title="Stop Example, Practice, recording or metronome" class="ctrl mini" type="button" hidden>Stop</button></div>
+          <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktPracticePanel" title="Show or hide Practice and Metronome" type="button" aria-expanded="true" aria-controls="ktPracticeBody"><span aria-hidden="true">⌄</span><span class="kt-panel-label">Practice &amp; Metronome</span></button><button id="ktCompactStop" title="Stop Example, Practice, recording or metronome" class="ctrl mini" type="button" hidden>Stop</button></div>
           <div id="ktPracticeBody">
           <div class="kt-setup">
             <div class="kt-slot-label"><strong id="ktChord">No saved chords</strong><small id="ktNext"></small></div>
@@ -102,6 +99,7 @@
             </select>
             <button class="ctrl mini" id="ktLoop" type="button" aria-pressed="false" title="Repeat Example or Practice until you stop it">Loop</button>
             <button class="ctrl mini" id="ktReverse" type="button" aria-pressed="false" aria-label="Reverse chord order" title="Switch between forward and reverse slot order">1 → 12</button>
+            <button class="ctrl mini" id="ktWait" type="button" aria-pressed="false" title="Pause at each chord until you play the shown notes">Wait Mode</button>
             <button class="ctrl mini accent" id="ktStart" type="button" aria-keyshortcuts="Space" title="Play the exact keys shown (Space to start)">Start</button>
             <button class="ctrl mini" id="ktRecordChords" type="button" aria-pressed="false" title="Record MIDI chords on the selected beats">Record chords</button>
             <button class="ctrl mini" id="ktRecordedTiming" type="button" aria-pressed="false" hidden title="Use the last take’s beats and rests">Recorded timing</button>
@@ -122,7 +120,7 @@
         </section>
 
         <section class="kt-deck-panel">
-          <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktTransposePanel" title="Show or hide transpose controls and chord alternatives" type="button" aria-expanded="true" aria-controls="ktTransposeBody">Transpose &amp; Alternatives<span aria-hidden="true">⌄</span></button></div>
+          <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktTransposePanel" title="Show or hide transpose controls and chord alternatives" type="button" aria-expanded="true" aria-controls="ktTransposeBody"><span aria-hidden="true">⌄</span><span class="kt-panel-label">Transpose &amp; Alternatives</span></button></div>
           <div id="ktTransposeBody" class="kt-transpose-body">
         <div class="bankSelector" id="bankSelector">
           <button class="bankBtn" id="btnBankPrev" type="button" aria-label="Previous scale" title="Switch to the previous chord bank">◀</button>
@@ -146,8 +144,8 @@
         </section>
       </div>
 
-      <section aria-label="Chord Memory">
-      <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktMemoryPanel" title="Show or hide Chord Memory" type="button" aria-expanded="true" aria-controls="ktMemoryBody">Chord Memory<span aria-hidden="true">⌄</span></button></div>
+      <section class="kt-memory-panel" aria-label="Chord Memory">
+      <div class="kt-panel-head"><button class="kt-panel-toggle" id="ktMemoryPanel" title="Show or hide Chord Memory" type="button" aria-expanded="true" aria-controls="ktMemoryBody"><span aria-hidden="true">⌄</span><span class="kt-panel-label">Chord Memory</span></button></div>
       <div id="ktMemoryBody">
       <div class="slot-tools">
         <span id="slotActionStatus" role="status"></span>

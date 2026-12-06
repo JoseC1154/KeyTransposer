@@ -188,7 +188,7 @@ body #piano .key.kt-wrong[data-midi] .noteLabel { color: #201111; opacity: 1; tr
   text-align:left; cursor:pointer;
 }
 .kt-panel-toggle span { color:#9db7d7; font-size:1rem; line-height:1; }
-.kt-panel-toggle[aria-expanded="false"] span { transform:rotate(-90deg); }
+.kt-panel-toggle[aria-expanded="false"] > [aria-hidden] { transform:rotate(-90deg); }
 .kt-panel-toggle:disabled { cursor:default; }
 .kt-panel-toggle:focus-visible { outline:2px solid #80b8fb; outline-offset:2px; }
 #commandDeck.calculatorDeck { grid-template-columns:minmax(0,1fr); }
@@ -211,3 +211,26 @@ body #piano .key.kt-wrong[data-midi] .noteLabel { color: #201111; opacity: 1; tr
 @media (max-height:620px) {
   body.kt-running-round .pianoContainer { position:relative; top:auto; }
 }
+
+/* A narrow rail puts the toggle beside controls, not in a second row. */
+#ktPractice, .kt-deck-panel, .kt-memory-panel {
+  display:grid; grid-template-columns:32px minmax(0,1fr); gap:7px;
+}
+#ktPractice > .kt-panel-head, .kt-deck-panel > .kt-panel-head, .kt-memory-panel > .kt-panel-head {
+  align-items:flex-start; align-self:start;
+}
+.kt-panel-toggle { justify-content:flex-start; gap:6px; padding-inline:8px; }
+.kt-panel-toggle > [aria-hidden] { width:14px; flex:0 0 14px; text-align:center; }
+.kt-panel-toggle > .kt-panel-label { color:inherit; font:inherit; white-space:nowrap; }
+:not(.kt-panel-collapsed) > .kt-panel-head .kt-panel-label {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+}
+#ktPractice.kt-panel-collapsed, .kt-deck-panel.kt-panel-collapsed, .kt-memory-panel.kt-panel-collapsed { grid-template-columns:minmax(0,1fr); }
+.kt-panel-collapsed > .kt-panel-head { align-items:center; }
+.kt-transpose-body, #ktMemoryBody { padding-top:0; }
+#ktWait[aria-pressed="true"] { border-color:#80b8fb; color:#e5f3ff; background:#254367; }
+.kt-note-matched {
+  background:#6ef1b1 !important; z-index:1;
+  animation:kt-wait-fade .22s ease-out both;
+}
+@keyframes kt-wait-fade { from { opacity:1; } to { opacity:0; } }

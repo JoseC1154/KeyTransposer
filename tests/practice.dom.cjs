@@ -1896,9 +1896,9 @@ test('Falling notes use the same piano on Example and Start and track the exact 
   for (const midi of [60,64,67]) x.piano.querySelector('[data-midi="'+midi+'"]').getBoundingClientRect=
     ()=>({left:8+(midi-60)*16,width:16});
   assert.equal(lane.hidden,true);
-  x.click('PianoPanel'); assert.equal(x.id('PianoBody').hidden,true);
+  assert.equal(x.id('PianoPanel'),null);
   x.set('Tempo','120'); x.click('Demo'); await calm();
-  assert.equal(lane.hidden,false); assert.equal(x.id('PianoBody').hidden,false);
+  assert.equal(lane.hidden,false); assert.equal(x.piano.closest('[hidden]'),null);
   x.at(2900);
   const bars=[...lane.children];
   assert.deepEqual(bars.map(e=>Number(e.dataset.midi)),[60,64,67]);
@@ -1910,7 +1910,7 @@ test('Falling notes use the same piano on Example and Start and track the exact 
   assert.equal(x.id('CompactStop').hidden,false);
   x.click('CompactStop'); assert.equal(lane.hidden,true);
   assert.equal(lane.childElementCount,0);
-  assert.equal(x.id('PianoBody').hidden,true);
+  assert.equal(x.piano.closest('[hidden]'),null);
   x.click('PracticePanel'); await x.round();
   assert.equal(lane.hidden,false);
   x.at(5100);
@@ -1950,6 +1950,67 @@ test('Each panel restores its own visibility without changing saved chord slots'
   assert.equal(y.id('TransposeBody').hidden,true);
   assert.equal(y.id('PracticeBody').hidden,true);
   assert.equal(y.id('MemoryBody').hidden,false);
-  assert.equal(y.id('PianoBody').hidden,false);
+  assert.equal(y.piano.closest('[hidden]'),null);
   assert.deepEqual(stored(y),JSON.parse(banks));
+});
+
+test('Wait Mode pauses indefinitely, ignores a wrong octave, and resumes after a rolled MIDI chord', async t => {
+  const x=await setup(t);
+  x.click('Open'); await x.midi(); x.click('Wait'); await x.round();
+  x.at(3140);
+  const lane=x.id('NoteLane');
+  const positions=()=>Array.from(lane.querySelectorAll('[data-midi]'),e=>[+e.dataset.midi,e.style.transform]);
+  const parked=positions();
+  assert.deepEqual(parked.map(([n])=>n),[60,64,67]);
+  const count=x.played.length;
+  x.at(10140);
+  assert.deepEqual(positions(),parked);
+  assert.equal(x.played.length,count);
+  x.send(0x90,72,90); x.send(0x80,72,0);
+  assert.match(x.id('Feedback').textContent,/Wrong key/);
+  assert.deepEqual(positions(),parked);
+  x.send(0x90,60,90); x.send(0x80,60,0);
+  assert.deepEqual(positions().map(([n])=>n),[64,67]);
+  x.at(12140); x.send(0x90,64,90); x.send(0x80,64,0);
+  x.at(13140); x.send(0x90,67,90); x.send(0x80,67,0);
+  assert.match(x.id('Feedback').textContent,/Chord complete/);
+  assert.equal(x.id('Results').children[0].textContent,'✓');
+  x.at(13540);
+  assert.ok(x.played.length>count,'click resumes on the shifted beat');
+  x.at(15140);
+  assert.deepEqual(positions().map(([n])=>n),[55,59,62]);
+  x.click('Stop');
+  assert.equal(lane.hidden,true);
+});
+
+test('Wait Mode is saved locally; Example never waits, and on-screen keys work in Practice', async t => {
+  const x=await setup(t,[slots[0]]);
+  x.click('Open'); x.click('Wait');
+  const y=await setup(t,[slots[0]],{storedSetup:x.w.localStorage.getItem('kt_practice_setup_v1')});
+  y.click('Open');
+  assert.equal(y.id('Wait').getAttribute('aria-pressed'),'true');
+  y.set('Tempo','120'); y.click('Demo'); await calm();
+  y.at(6000); assert.equal(y.id('NoteLane').hidden,true);
+  await y.round(); y.at(8140);
+  y.tap(72); assert.match(y.id('Feedback').textContent,/Wrong key/);
+  assert.equal(y.piano.querySelector('[data-midi="72"]').classList.contains('kt-wrong'),true);
+  for(const n of [60,64,67]) y.tap(n);
+  assert.equal(y.id('Results').children[0].textContent,'✓');
+  y.at(10150); assert.equal(y.id('NoteLane').hidden,true);
+});
+
+test('Wait Mode loops into the next transposed chord on the same timeline', async t => {
+  const x=await setup(t,[slots[0]]);
+  x.click('Open'); await x.midi(); x.click('Wait');
+  x.click('AutoTranspose'); x.set('TransposeStep','1');
+  await x.round();
+  x.at(3140);
+  x.at(4140); for(const midi of slots[0].midis) x.send(0x90,midi,90);
+  for(const midi of slots[0].midis) x.send(0x80,midi,0);
+  x.at(6140); assert.equal(x.id('NoteLane').hidden,false);
+  x.at(6170);
+  assert.deepEqual([...x.id('NoteLane').querySelectorAll('[data-midi]')].map(el=>+el.dataset.midi),[61,65,68]);
+  x.at(14000);
+  assert.deepEqual([...x.id('NoteLane').querySelectorAll('[data-midi]')].map(el=>+el.dataset.midi),[61,65,68]);
+  assert.deepEqual(stored(x).bankChords[0][0].midis,[60,64,67]);
 });

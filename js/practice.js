@@ -220,13 +220,13 @@
     try {
       localStorage.setItem(setupKey, JSON.stringify({
         meter: $("Meter").value, target: $("Target").value, bpm: Number($("Tempo").value),
-        measures: $("Measures").value, recorded: timingByBank,
+        measures: $("Measures").value, recorded: timingByBank, wait: waitEnabled(),
       }));
     } catch {}
   }
   let reverseOrder = false;
   let sequence = [], picked = new Set(), displayed = -1, glowBeat = -1, glowUntil = 0, glowSlot = -1, demoNotes = [], guideNotes = [], touchNotes = [], touchUntil = 0;
-  let lastVisual = "", lastFeedback = "";
+  let lastVisual = "", lastFeedback = "", waitTouchWrong = false;
   // A round has its own touch selection, separate from the loaded/editor chord.
   let roundMode = null;
   const lane = $("NoteLane");
@@ -236,20 +236,25 @@
     const value = JSON.parse(localStorage.getItem(panelKey));
     if (value && typeof value === "object" && !Array.isArray(value)) panelPrefs = value;
   } catch {}
-  const pianoForced = () => roundMode === "demo" || roundMode === "practice";
+  const waitSwitch = $("Wait");
+  const waitEnabled = () => waitSwitch.getAttribute("aria-pressed") === "true";
+  waitSwitch.setAttribute("aria-pressed", String(setup.wait === true));
+  waitSwitch.addEventListener("click", () => {
+    if (active || launchPending) return;
+    waitSwitch.setAttribute("aria-pressed", String(!waitEnabled()));
+    rememberSetup();
+  });
   function updatePanels() {
-    for (const name of ["Piano", "Practice", "Transpose", "Memory"]) {
-      const forced = name === "Piano" && pianoForced();
-      const expanded = forced || panelPrefs[name] !== false;
+    for (const name of ["Practice", "Transpose", "Memory"]) {
+      const expanded = panelPrefs[name] !== false;
       $(name + "Body").hidden = !expanded;
-      const control = $(name + "Panel");
-      control.disabled = forced;
-      control.setAttribute("aria-expanded", String(expanded));
+      $(name + "Panel").setAttribute("aria-expanded", String(expanded));
+      $(name + "Panel").closest(".kt-panel-head").parentElement.classList.toggle("kt-panel-collapsed", !expanded);
     }
     const stopping = !!roundMode || !!active || launchPending;
     $("CompactStop").hidden = !$("PracticeBody").hidden || !stopping;
   }
-  for (const name of ["Piano", "Practice", "Transpose", "Memory"]) {
+  for (const name of ["Practice", "Transpose", "Memory"]) {
     $(name + "Panel").addEventListener("click", () => {
       panelPrefs[name] = $(name + "Body").hidden;
       try { localStorage.setItem(panelKey, JSON.stringify(panelPrefs)); } catch {}
@@ -259,11 +264,13 @@
   $("CompactStop").addEventListener("click", stopTransport);
   updatePanels();
 
-  const lanePlans = new WeakMap(), laneBars = new Map();
+  const lanePlans = new WeakMap(), waitLanePlans = new WeakMap(), laneBars = new Map();
   const laneHorizon = 1800;
-  function voicesForLane(plan) {
-    if (!lanePlans.has(plan)) lanePlans.set(plan, plan.targets.flatMap(target => exampleNotes(plan, target)));
-    return lanePlans.get(plan);
+  function voicesForLane(plan, wait) {
+    const cache = wait ? waitLanePlans : lanePlans;
+    if (!cache.has(plan)) cache.set(plan, plan.targets.flatMap(target => exampleNotes(plan, target).map(voice =>
+      wait ? {...voice, start:target.time} : voice)));
+    return cache.get(plan);
   }
   function paintLane(session, now) {
     const bounds = lane.getBoundingClientRect();
@@ -272,7 +279,9 @@
     const visible = new Map();
     const incoming = session.following?.plan;
     for (const plan of incoming ? [session.plan, incoming] : [session.plan]) {
-      for (const voice of voicesForLane(plan)) {
+      for (const voice of voicesForLane(plan, session.wait)) {
+        if (session.wait && (voice.target.result ||
+          (voice.target === session.wait.target && session.wait.matched.has(voice.note)))) continue;
         if (voice.end <= now || voice.start >= now + laneHorizon) continue;
         const key = piano.querySelector(`[data-midi="${voice.note}"]`);
         if (!key) continue;
@@ -468,6 +477,18 @@
     },
     pick(n) {
       if (!open()) return false;
+      if (active?.wait) {
+        const now = performance.now();
+        const wrong = !pendingTarget()?.notes.includes(n);
+        if (waitNote(n, now, "on-screen")) {
+          waitTouchWrong = wrong;
+          touchNotes = [n]; touchUntil = now + 340;
+          paintKeys();
+          setTimeout(paintKeys, 350);
+          soundChord([n], audio.currentTime + .005, .25);
+        }
+        return true;
+      }
       const selection = playingPicks();
       if (selection) {
         if (selection.has(n)) selection.delete(n); else selection.add(n);
@@ -482,7 +503,7 @@
       const guided = roundMode === "practice";
       const idle = !roundMode;
       const wrong = (guided && isHeld && [...wrongHeld].some(key => held.get(key) === n))
-        || (guided && (isPick || isTouch) && outsideChord(n, guideNotes, true))
+        || (guided && (isPick || isTouch) && (active?.wait && isTouch ? waitTouchWrong : outsideChord(n, guideNotes, true)))
         || (idle && (isHeld || isPick || isTouch) && outsideChord(n, memoryNotes, open()));
       let releasedAt = -Infinity, wrongTail = false;
       if (!isHeld) for (const tail of sustained.values()) if (tail.note === n && tail.time >= releasedAt) {
@@ -552,7 +573,7 @@
     const { plan, audioStart, bpm, beat, meter, loop, autoStep } = active;
     const output = audio.getOutputTimestamp?.();
     traceEvent("plan", {
-      reason, bpm, hitOn: beat, meter, loop, autoStep, transposeSemitones: plan.offset, beatLengthMs: plan.step,
+      reason, bpm, hitOn: beat, meter, loop, autoStep, waitMode: !!active.wait, transposeSemitones: plan.offset, beatLengthMs: plan.step,
       onTimeToleranceMs: plan.tolerance, maxChordSpreadMs: NOTE_SPREAD,
       countInStartMs: relativeMs(plan.start),
       metronomeStartAudioSec: audioStart,
@@ -733,6 +754,7 @@
     $("Demo").disabled = $("Start").disabled = !sequence.length;
     $("Stop").hidden = true;
     $("Click").disabled = false;
+    waitSwitch.disabled = false;
     $("Loop").disabled = $("Reverse").disabled = $("AutoTranspose").disabled = $("TransposeStep").disabled = false;
     $("Click").setAttribute("aria-pressed", "false");
     $("Click").textContent = "Metronome";
@@ -1148,10 +1170,10 @@
     }
     glowUntil = Math.max(performance.now(), target.time) + 340;
     feedback(label, "on");
-    if (active.loop && !active.plan.waitForEnd && active.plan.targets.every(t => t.result)) advancePass(active);
+    if (active.loop && !active.wait && !active.plan.waitForEnd && active.plan.targets.every(t => t.result)) advancePass(active);
     renderResults(active.plan);
     const next = updatePracticeGuide(active.plan);
-    const index = Math.floor((performance.now() - active.plan.start) / active.plan.step);
+    const index = Math.floor((performance.now() - (active.wait?.offset ?? 0) - active.plan.start) / active.plan.step);
     const pulse = index < 0 ? -1 : index % active.plan.count;
     renderBeats(next < 0 ? -1 : active.plan.targets[next].beat - 1, pulse, false, glowBeat);
     return false;
@@ -1295,6 +1317,11 @@
       return;
     }
     if (!practiceRunning()) return;
+    if (active.wait) {
+      logNote("wait mode");
+      waitNote(msg.note, clock, "midi", attack);
+      return;
+    }
     finishHold(clock);
     if (active.holding) {
       logNote("holding chord");
@@ -1321,9 +1348,81 @@
     attempt.down.add(attack);
     // Let the short window finish so an unintended extra note cannot be ignored.
   }
+  function revealWaitChord(notes) {
+    const scroll = document.getElementById("pianoScroll");
+    const viewport = scroll.getBoundingClientRect();
+    const keys = notes.map(n => scroll.querySelector(`[data-midi="${n}"]`)?.getBoundingClientRect()).filter(Boolean);
+    if (!viewport.width || !keys.length) return;
+    const left = Math.min(...keys.map(k => k.left));
+    const right = Math.max(...keys.map(k => k.right));
+    // Don't jump between widely spread notes. The user can still scroll while paused.
+    if (right - left > viewport.width - 12) return;
+    const shift = left < viewport.left + 6 ? left - viewport.left - 6
+      : right > viewport.right - 6 ? right - viewport.right + 6 : 0;
+    if (shift) scroll.scrollTo({left: scroll.scrollLeft + shift, behavior:"instant"});
+  }
+  function freezeWait(session, target, now) {
+    const wait = session.wait;
+    if (!target || now - wait.offset < target.time) return null;
+    if (wait.target !== target) {
+      wait.target = target;
+      wait.matched.clear();
+      wait.attacks.clear();
+      revealWaitChord(target.notes);
+      feedback("Play the highlighted notes", "on");
+      traceEvent("wait-pause", {slot:target.slot, beat:target.beat, expectedMidi:target.notes}, now);
+    }
+    return target;
+  }
+  function waitNote(note, clock, source, attack) {
+    const session = active, wait = session.wait;
+    const target = freezeWait(session, pendingTarget(), clock);
+    if (!target) return false;
+    if (!target.notes.includes(note)) {
+      feedback("Wrong key · try the highlighted notes", "wrong");
+      traceEvent("wait-note", {slot:target.slot, midi:note, source, outcome:"wrong"}, clock);
+      return true;
+    }
+    if (wait.matched.has(note)) return true;
+    const bar = [...laneBars].find(([v]) => v.target === target && v.note === note)?.[1];
+    if (bar && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const fading = bar.cloneNode();
+      delete fading.dataset.midi;
+      fading.classList.add("kt-note-matched");
+      fading.addEventListener("animationend", () => fading.remove(), {once:true});
+      lane.append(fading);
+      setTimeout(() => fading.remove(), 260);
+    }
+    wait.matched.add(note);
+    if (attack) wait.attacks.add(attack);
+    traceEvent("wait-note", {slot:target.slot, midi:note, source, outcome:"matched"}, clock);
+    if (target.notes.every(n => wait.matched.has(n))) {
+      const resume = Math.max(clock, performance.now());
+      wait.offset = Math.max(wait.offset, resume - target.time);
+      traceEvent("wait-resume", {slot:target.slot, pauseOffsetMs:wait.offset}, resume);
+      wait.target = null;
+      result({target, result:"on", delta:0}, wait.attacks);
+      feedback("Chord complete", "on");
+    } else {
+      feedback((target.notes.length - wait.matched.size) + " more to play", "on");
+    }
+    paintLane(session, wait.target?.time ?? Math.max(target.time, clock - wait.offset));
+    return true;
+  }
+  function scheduleWaitClicks(session, target, now) {
+    const {plan, audioStart, wait} = session;
+    const last = target ? Math.round((target.time - plan.start) / plan.step) : (plan.bars + 1) * plan.count - 1;
+    while (wait.click <= last) {
+      const when = audioStart + (wait.click * plan.step + wait.offset) / 1000;
+      if (when > audio.currentTime + .12 && plan.start + wait.click * plan.step + wait.offset > now + 120) break;
+      if (when >= audio.currentTime) scheduleClick(plan, wait.click, when);
+      wait.click++;
+    }
+  }
   function tick() {
     if (!active) return;
-    const now = performance.now();
+    const wall = performance.now();
+    let now = wall;
     if (active.take) {
       tickRecording(active, now);
       frame = requestAnimationFrame(tick);
@@ -1334,12 +1433,21 @@
       frame = requestAnimationFrame(tick);
       return;
     }
+    if (active.wait) {
+      const target = pendingTarget();
+      const parked = freezeWait(active, target, wall);
+      now = parked ? parked.time : wall - active.wait.offset;
+      scheduleWaitClicks(active, target, wall);
+    }
     if (finishHold(now)) {
       frame = requestAnimationFrame(tick);
       return;
     }
     if (active.loop && now >= active.plan.end &&
-      (active.demo || (active.plan.waitForEnd && active.plan.targets.every(t => t.result)))) advancePass(active);
+      (active.demo || ((active.wait || active.plan.waitForEnd) && active.plan.targets.every(t => t.result)))) {
+      advancePass(active);
+      if (active.wait) scheduleWaitClicks(active, pendingTarget(), wall);
+    }
     paintLane(active, now);
     const { plan, demo } = active;
     const index = Math.floor((now - plan.start) / plan.step);
@@ -1359,7 +1467,7 @@
         $("Next").textContent = "";
       }
     }
-    if (!demo && state && now >= state.deadline) {
+    if (!demo && !active.wait && state && now >= state.deadline) {
       if (plan.rhythm?.hits.length > 1 && attempt && attempt.last < state.deadline) {
         const restarted = flushAttempt();
         if (restarted) return;
@@ -1376,7 +1484,7 @@
     const pulse = index >= 0 && index < (plan.bars + 1) * plan.count ? index % plan.count : -1;
     if (index >= plan.count && !active.go) {
       active.go = true;
-      if (demo || lastFeedback.includes("Count in")) feedback(demo ? "Example playing" : "Your turn");
+      if (demo || (!active.wait?.target && lastFeedback.includes("Count in"))) feedback(demo ? "Example playing" : "Your turn");
     }
     const sounding = demo && bar >= 0 && bar < plan.bars
       ? active.example.filter(n => now >= n.start && now < n.end) : [];
@@ -1387,7 +1495,7 @@
       demoNotes = highlighted;
       paintKeys();
     }
-    const lit = now < glowUntil;
+    const lit = wall < glowUntil;
     paintPlayingSlot(demo ? audibleTarget?.slot ?? -1 : lit ? glowSlot : -1, demo ? "example" : "played");
     renderBeats((audibleTarget ?? state) ? (audibleTarget ?? state).beat - 1 : -1, pulse, showingDemo, lit ? glowBeat : -1);
     if (now >= plan.end && (demo || !state)) {
@@ -1469,14 +1577,15 @@
     const duration = plan.bars * plan.count * plan.step;
     const next = buildPass(plan.start + duration, bpm, beat, meter, true, autoStep, nextPracticeOffset(plan.offset, autoStep));
     const nextAudio = audioStart + duration / 1000;
-    queuePassClicks(next, nextAudio, next.count); // No extra count-in between successful passes.
+    if (!session.wait) queuePassClicks(next, nextAudio, next.count); // No extra count-in between successful passes.
     session.following = {plan:next, audioStart:nextAudio};
     if (session.demo) session.following.example = queueExample(next, nextAudio);
   }
   function advancePass(session) {
     Object.assign(session, session.following);
+    if (session.wait) session.wait.click = session.plan.count;
     session.go = true;
-    if (!session.demo && session.plan.waitForEnd) renderResults(session.plan);
+    if (!session.demo && (session.wait || session.plan.waitForEnd)) renderResults(session.plan);
     displayed = -1;
     const offset = session.plan.offset;
     const amount = Math.abs(offset);
@@ -1503,10 +1612,11 @@
     const loop = autoStep !== 0 || $("Loop").getAttribute("aria-pressed") === "true";
     const plan = buildPass(start, bpm, beat, meter, loop, autoStep, offset);
     active = { demo, loop, autoStep, plan, audioStart, bpm, beat, meter, go: false, roundPicks: demo ? null : new Set() };
+    if (!demo && waitEnabled()) active.wait = {offset:0, target:null, matched:new Set(), attacks:new Set(), click:0};
     displayed = -1;
     tracePlan(kind ? "retry: " + kind : "start");
     renderResults(demo ? null : plan);
-    queuePassClicks(plan, audioStart);
+    if (!active.wait) queuePassClicks(plan, audioStart);
     if (demo) active.example = queueExample(plan, audioStart);
     if (loop) queueFollowingPass(active);
     feedback(reason ? reason + " · Count in again" : "Count in · 1 bar", kind);
@@ -1515,7 +1625,7 @@
   async function launch(demo) {
     refreshBank();
     if (active || launchPending || !sequence.length) return;
-    if (!demo && selectedRhythm()?.through && !port) {
+    if (!demo && !waitEnabled() && selectedRhythm()?.through && !port) {
       feedback("Connect MIDI to practice a hold");
       return;
     }
@@ -1523,6 +1633,7 @@
     launchPending = true;
     setRoundMode(demo ? "demo" : "practice");
     lane.hidden = false;
+    waitSwitch.disabled = true;
     $("Loop").disabled = $("Reverse").disabled = $("AutoTranspose").disabled = $("TransposeStep").disabled = true;
     paintKeys();
     lockExistingControls();

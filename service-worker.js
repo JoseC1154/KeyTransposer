@@ -1,4 +1,4 @@
-const CACHE_NAME = "piano-transposer-v48-falling-notes-and-panels";
+const CACHE_NAME = "piano-transposer-v49-wait-mode-and-compact-panels";
 const ASSETS = [
   "./",
   "./index.html",
